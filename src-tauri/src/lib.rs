@@ -29,12 +29,7 @@ fn track_from_path(path: &Path) -> TrackInfo {
         .unwrap_or("Unknown")
         .to_string();
 
-    let fallback_subtitle = path
-        .parent()
-        .and_then(|p| p.file_name())
-        .and_then(|s| s.to_str())
-        .unwrap_or("Local Audio")
-        .to_string();
+    let fallback_subtitle = "(no artist found)".to_string();
 
     let (title, subtitle) = lofty::read_from_path(path)
         .ok()

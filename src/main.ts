@@ -36,6 +36,8 @@ const ICONS = {
   importIcon: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12"/><path d="m7 10 5 5 5-5"/><path d="M5 21h14"/></svg>`,
   wave: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 10v4"/><path d="M7.5 6v12"/><path d="M12 3v18"/><path d="M16.5 7v10"/><path d="M21 10v4"/></svg>`,
   queue: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h14"/><path d="M3 12h14"/><path d="M3 18h10"/><path d="M19 16v6"/><path d="M16 19h6"/></svg>`,
+  playNext: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v10l8-5z"/><path d="M3 19h18"/><path d="M15 6h6"/><path d="M15 11h6"/></svg>`,
+  addQueue: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h12"/><path d="M3 12h12"/><path d="M3 18h8"/><path d="M18 9v8"/><path d="M14 13h8"/></svg>`,
   artPlaceholder: `<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
   close: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
   winMin: `<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1 6h10"/></svg>`,
@@ -189,8 +191,13 @@ app.innerHTML = `
             <div class="queue-files-wrap" id="queueFilesWrap">
               <button class="queue-files-btn" id="queueFilesBtn" title="add files or folder">${ICONS.file}<span>files</span></button>
               <div class="queue-files-menu" id="queueFilesMenu">
-                <button class="queue-menu-item" id="menuAddFilesBtn">${ICONS.file}<span>add files</span></button>
-                <button class="queue-menu-item" id="menuAddFolderBtn">${ICONS.folder}<span>add folder</span></button>
+                <div class="queue-menu-label">play next</div>
+                <button class="queue-menu-item" id="menuNextFilesBtn">${ICONS.playNext}<span>add files</span></button>
+                <button class="queue-menu-item" id="menuNextFolderBtn">${ICONS.playNext}<span>add folder</span></button>
+                <div class="queue-menu-divider"></div>
+                <div class="queue-menu-label">add to queue</div>
+                <button class="queue-menu-item" id="menuAddFilesBtn">${ICONS.addQueue}<span>add files</span></button>
+                <button class="queue-menu-item" id="menuAddFolderBtn">${ICONS.addQueue}<span>add folder</span></button>
               </div>
             </div>
             <button class="text-btn" id="clearBtn" disabled>clear</button>
@@ -231,6 +238,8 @@ const tabRecentBtn = document.getElementById("tabRecentBtn") as HTMLButtonElemen
 const queueFilesWrap = document.getElementById("queueFilesWrap") as HTMLDivElement;
 const queueFilesBtn = document.getElementById("queueFilesBtn") as HTMLButtonElement;
 const queueFilesMenu = document.getElementById("queueFilesMenu") as HTMLDivElement;
+const menuNextFilesBtn = document.getElementById("menuNextFilesBtn") as HTMLButtonElement;
+const menuNextFolderBtn = document.getElementById("menuNextFolderBtn") as HTMLButtonElement;
 const menuAddFilesBtn = document.getElementById("menuAddFilesBtn") as HTMLButtonElement;
 const menuAddFolderBtn = document.getElementById("menuAddFolderBtn") as HTMLButtonElement;
 const visualCard = document.getElementById("visualCard") as HTMLDivElement;
@@ -281,6 +290,8 @@ let isMuted = false;
 let isQueueOpen = false;
 let isFilesMenuOpen = false;
 let showVisualizer = false;
+let visualizerActive = false;
+let visualizerHideTimer = 0;
 let artRequestId = 0;
 let currentArtData: string | null = null;
 let artSwapTimer = 0;
@@ -444,6 +455,8 @@ function ensureAnalyser(): void {
     analyser = audioCtx.createAnalyser();
     analyser.fftSize = 2048;
     analyser.smoothingTimeConstant = 0.8;
+    analyser.minDecibels = -85;
+    analyser.maxDecibels = -15;
     const srcA = audioCtx.createMediaElementSource(activeAudio);
     const srcB = audioCtx.createMediaElementSource(standbyAudio);
     srcA.connect(analyser);
@@ -506,9 +519,21 @@ function applyArtTransition(nextArt: string | null): void {
   }, 140);
 }
 
+const artCache = new Map<string, string | null>();
+
+function getTrackArt(path: string): Promise<string | null> {
+  if (artCache.has(path)) return Promise.resolve(artCache.get(path)!);
+  return invoke<string | null>("get_track_art", { path })
+    .catch(() => null)
+    .then((art) => {
+      artCache.set(path, art);
+      return art;
+    });
+}
+
 function fetchTrackArt(path: string): void {
   const reqId = ++artRequestId;
-  invoke<string | null>("get_track_art", { path })
+  getTrackArt(path)
     .then((art) => {
       if (reqId !== artRequestId) return;
       applyArtTransition(art);
@@ -717,12 +742,16 @@ function playPrev(): void {
   }
 }
 
-function addTracks(incoming: Track[]): void {
+function addTracks(incoming: Track[], insertNext = false): void {
   if (incoming.length === 0) return;
   const existing = new Set(tracks.map((t) => t.path));
   const added = incoming.filter((t) => !existing.has(t.path));
   if (added.length === 0) return;
-  tracks.push(...added);
+  if (insertNext && currentIndex >= 0) {
+    tracks.splice(currentIndex + 1, 0, ...added);
+  } else {
+    tracks.push(...added);
+  }
   renderQueue();
   if (currentIndex === -1) {
     loadTrack(0, true);
@@ -817,6 +846,24 @@ function renderQueue(): void {
       indexEl.textContent = String(idx + 1);
     }
 
+    const artEl = document.createElement("div");
+    artEl.className = "track-art";
+    const showArt = (art: string): void => {
+      const img = document.createElement("img");
+      img.src = art;
+      img.alt = "";
+      artEl.replaceChildren(img);
+    };
+    const cachedArt = artCache.get(track.path);
+    if (cachedArt) {
+      showArt(cachedArt);
+    } else {
+      artEl.innerHTML = ICONS.file;
+      getTrackArt(track.path).then((art) => {
+        if (art && artEl.isConnected) showArt(art);
+      });
+    }
+
     const info = document.createElement("div");
     info.className = "track-info";
     const title = document.createElement("div");
@@ -859,7 +906,7 @@ function renderQueue(): void {
       }
     });
 
-    item.append(indexEl, info, remove);
+    item.append(indexEl, artEl, info, remove);
     fragment.append(item);
   });
 
@@ -884,7 +931,7 @@ async function handleImport(): Promise<void> {
   }
 }
 
-async function handleAddFiles(): Promise<void> {
+async function handleAddFiles(insertNext = false): Promise<void> {
   setFilesMenuOpen(false);
   const result = await open({
     multiple: true,
@@ -893,10 +940,10 @@ async function handleAddFiles(): Promise<void> {
   if (!result) return;
   const paths = Array.isArray(result) ? result : [result];
   const inspected = await invoke<Track[]>("inspect_files", { paths });
-  addTracks(inspected);
+  addTracks(inspected, insertNext);
 }
 
-async function handleAddFolder(): Promise<void> {
+async function handleAddFolder(insertNext = false): Promise<void> {
   setFilesMenuOpen(false);
   const folder = await open({
     directory: true,
@@ -904,7 +951,7 @@ async function handleAddFolder(): Promise<void> {
   });
   if (!folder || Array.isArray(folder)) return;
   const scanned = await invoke<Track[]>("scan_folder", { folder });
-  addTracks(scanned);
+  addTracks(scanned, insertNext);
 }
 
 function stepVisualizerBars(): void {
@@ -936,8 +983,8 @@ function stepVisualizerBars(): void {
       }
       const avg = sum / (binEnd - binStart + 1);
       const combined = (avg * 0.55 + peak * 0.45) / 255;
-      const tilt = 0.8 + 0.75 * (i / (BAR_COUNT - 1));
-      target = Math.min(0.96, Math.max(0.06, Math.pow(combined * tilt, 0.85)));
+      const tilt = 0.65 + 0.75 * (i / (BAR_COUNT - 1));
+      target = Math.min(0.96, Math.max(0.06, Math.pow(Math.min(1, combined * tilt), 1.65)));
     } else if (isPlaying) {
       target = 0.22 + 0.35 * Math.abs(Math.sin(idlePhase * 1.6 + i * 0.42));
     }
@@ -959,7 +1006,7 @@ function drawVisualizerDom(): void {
 }
 
 function drawFrame(): void {
-  if (isAnimationPaused() || !showVisualizer) {
+  if (isAnimationPaused() || !visualizerActive) {
     animFrameId = null;
     return;
   }
@@ -969,7 +1016,7 @@ function drawFrame(): void {
 
 function ensureAnimLoop(): void {
   if (isAnimationPaused()) return;
-  if (animFrameId === null && showVisualizer) {
+  if (animFrameId === null && visualizerActive) {
     animFrameId = requestAnimationFrame(drawFrame);
   }
 }
@@ -1046,8 +1093,14 @@ toggleVisualBtn.addEventListener("click", () => {
   showVisualizer = !showVisualizer;
   visualCard.classList.toggle("show-visualizer", showVisualizer);
   toggleVisualBtn.classList.toggle("active", showVisualizer);
+  window.clearTimeout(visualizerHideTimer);
   if (showVisualizer) {
+    visualizerActive = true;
     ensureAnimLoop();
+  } else {
+    visualizerHideTimer = window.setTimeout(() => {
+      visualizerActive = false;
+    }, 360);
   }
 });
 toggleQueueBtn.addEventListener("click", () => setQueueOpen(!isQueueOpen));
@@ -1060,6 +1113,8 @@ queueFilesBtn.addEventListener("click", (ev) => {
   ev.stopPropagation();
   setFilesMenuOpen(!isFilesMenuOpen);
 });
+menuNextFilesBtn.addEventListener("click", () => void handleAddFiles(true));
+menuNextFolderBtn.addEventListener("click", () => void handleAddFolder(true));
 menuAddFilesBtn.addEventListener("click", () => void handleAddFiles());
 menuAddFolderBtn.addEventListener("click", () => void handleAddFolder());
 
