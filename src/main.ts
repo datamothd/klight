@@ -10,9 +10,13 @@ interface Track {
   subtitle: string;
 }
 
+type VisualizerStyle = "behind" | "card";
+
 interface Settings {
   gaplessPlayback: boolean;
   pauseWhenHidden: boolean;
+  visualizerStyle: VisualizerStyle;
+  dynamicAccent: boolean;
 }
 
 type RepeatMode = "off" | "all" | "one";
@@ -39,6 +43,7 @@ const ICONS = {
   playNext: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 4v10l8-5z"/><path d="M3 19h18"/><path d="M15 6h6"/><path d="M15 11h6"/></svg>`,
   addQueue: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h12"/><path d="M3 12h12"/><path d="M3 18h8"/><path d="M18 9v8"/><path d="M14 13h8"/></svg>`,
   artPlaceholder: `<svg width="48" height="48" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>`,
+  chevron: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>`,
   close: `<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M18 6 6 18"/><path d="m6 6 12 12"/></svg>`,
   winMin: `<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1 6h10"/></svg>`,
   winClose: `<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M2 2l8 8"/><path d="M10 2l-8 8"/></svg>`,
@@ -48,14 +53,16 @@ const ICONS = {
 function loadSettings(): Settings {
   try {
     const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { gaplessPlayback: true, pauseWhenHidden: true };
+    if (!raw) return { gaplessPlayback: true, pauseWhenHidden: true, visualizerStyle: "behind", dynamicAccent: false };
     const parsed = JSON.parse(raw) as Partial<Settings>;
     return {
       gaplessPlayback: parsed.gaplessPlayback !== false,
       pauseWhenHidden: parsed.pauseWhenHidden !== false,
+      visualizerStyle: parsed.visualizerStyle === "card" ? "card" : "behind",
+      dynamicAccent: parsed.dynamicAccent === true,
     };
   } catch {
-    return { gaplessPlayback: true, pauseWhenHidden: true };
+    return { gaplessPlayback: true, pauseWhenHidden: true, visualizerStyle: "behind", dynamicAccent: false };
   }
 }
 
@@ -99,13 +106,13 @@ app.innerHTML = `
           </div>
 
           <div class="visual-card" id="visualCard">
+            <div class="visualizer-stage">
+              <div class="visualizer-dom" id="visualizerDom"></div>
+            </div>
             <div class="visual-frame">
               <div class="art-stage" id="artStage">
                 <img class="art-img" id="artImg" alt="album art" hidden />
                 <div class="art-placeholder" id="artPlaceholder">${ICONS.artPlaceholder}</div>
-              </div>
-              <div class="visualizer-stage">
-                <div class="visualizer-dom" id="visualizerDom"></div>
               </div>
             </div>
             <div class="volume-hud" id="volumeHud" aria-hidden="true">
@@ -170,6 +177,33 @@ app.innerHTML = `
               <span class="toggle-knob"></span>
             </button>
           </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-title">adaptive accent color</div>
+              <div class="setting-desc">tint primary elements using the dominant color from album art</div>
+            </div>
+            <button class="toggle" id="toggleDynamicAccentBtn" role="switch" aria-label="adaptive accent color">
+              <span class="toggle-knob"></span>
+            </button>
+          </div>
+
+          <div class="setting-row">
+            <div class="setting-info">
+              <div class="setting-title">visualizer style</div>
+              <div class="setting-desc">choose how the audio visualizer is displayed</div>
+            </div>
+            <div class="dropdown" id="visStyleDropdown">
+              <button class="dropdown-trigger" id="visStyleTrigger" aria-haspopup="listbox" aria-expanded="false">
+                <span id="visStyleLabel"></span>
+                ${ICONS.chevron}
+              </button>
+              <div class="dropdown-menu" id="visStyleMenu" role="listbox">
+                <button class="dropdown-option" role="option" data-value="behind">behind art</button>
+                <button class="dropdown-option" role="option" data-value="card">full card</button>
+              </div>
+            </div>
+          </div>
         </section>
       </div>
 
@@ -226,6 +260,11 @@ const homePage = document.getElementById("homePage") as HTMLElement;
 const settingsPage = document.getElementById("settingsPage") as HTMLElement;
 const toggleGaplessBtn = document.getElementById("toggleGaplessBtn") as HTMLButtonElement;
 const togglePauseHiddenBtn = document.getElementById("togglePauseHiddenBtn") as HTMLButtonElement;
+const toggleDynamicAccentBtn = document.getElementById("toggleDynamicAccentBtn") as HTMLButtonElement;
+const visStyleDropdown = document.getElementById("visStyleDropdown") as HTMLDivElement;
+const visStyleTrigger = document.getElementById("visStyleTrigger") as HTMLButtonElement;
+const visStyleLabel = document.getElementById("visStyleLabel") as HTMLSpanElement;
+const visStyleOptions = Array.from(document.querySelectorAll<HTMLButtonElement>(".dropdown-option"));
 const winMinBtn = document.getElementById("winMinBtn") as HTMLButtonElement;
 const winCloseBtn = document.getElementById("winCloseBtn") as HTMLButtonElement;
 const importBtn = document.getElementById("importBtn") as HTMLButtonElement;
@@ -289,12 +328,15 @@ let volume = 0.8;
 let isMuted = false;
 let isQueueOpen = false;
 let isFilesMenuOpen = false;
-let showVisualizer = false;
-let visualizerActive = false;
+let isVisStyleMenuOpen = false;
+let showVisualizer = settings.visualizerStyle === "behind";
+let visualizerActive = showVisualizer;
 let visualizerHideTimer = 0;
 let artRequestId = 0;
 let currentArtData: string | null = null;
 let artSwapTimer = 0;
+let accentRgb = "255, 255, 255";
+const accentCache = new Map<string, [number, number, number] | null>();
 
 let seekDragging = false;
 let seekProgress = 0;
@@ -305,7 +347,7 @@ let isDocHidden = document.hidden;
 let audioCtx: AudioContext | null = null;
 let analyser: AnalyserNode | null = null;
 let freqData: Uint8Array<ArrayBuffer> | null = null;
-const BAR_COUNT = 36;
+const BAR_COUNT = 56;
 const barHeights = new Float32Array(BAR_COUNT);
 const domBars: HTMLSpanElement[] = [];
 let idlePhase = 0;
@@ -352,6 +394,26 @@ function updateSettingsUI(): void {
   toggleGaplessBtn.setAttribute("aria-checked", String(settings.gaplessPlayback));
   togglePauseHiddenBtn.classList.toggle("on", settings.pauseWhenHidden);
   togglePauseHiddenBtn.setAttribute("aria-checked", String(settings.pauseWhenHidden));
+  toggleDynamicAccentBtn.classList.toggle("on", settings.dynamicAccent);
+  toggleDynamicAccentBtn.setAttribute("aria-checked", String(settings.dynamicAccent));
+  visStyleLabel.textContent = settings.visualizerStyle === "behind" ? "behind art" : "full card";
+  visStyleOptions.forEach((opt) => {
+    const selected = opt.dataset.value === settings.visualizerStyle;
+    opt.classList.toggle("selected", selected);
+    opt.setAttribute("aria-selected", String(selected));
+  });
+}
+
+function setVisStyleMenuOpen(openState: boolean): void {
+  isVisStyleMenuOpen = openState;
+  visStyleDropdown.classList.toggle("open", openState);
+  visStyleTrigger.setAttribute("aria-expanded", String(openState));
+}
+
+function syncVisualizerUI(): void {
+  visualCard.classList.toggle("show-visualizer", showVisualizer);
+  visualCard.classList.toggle("style-behind", settings.visualizerStyle === "behind");
+  toggleVisualBtn.classList.toggle("active", showVisualizer);
 }
 
 function isAnimationPaused(): boolean {
@@ -500,6 +562,7 @@ function setTrackMeta(title: string, subtitle: string): void {
 function applyArtTransition(nextArt: string | null): void {
   if (nextArt === currentArtData) return;
   currentArtData = nextArt;
+  updateAccentColor(nextArt);
   artStage.classList.add("swapping");
   if (artSwapTimer) {
     window.clearTimeout(artSwapTimer);
@@ -517,6 +580,112 @@ function applyArtTransition(nextArt: string | null): void {
     artStage.classList.remove("swapping");
     artSwapTimer = 0;
   }, 140);
+}
+
+function applyAccent(rgb: [number, number, number] | null): void {
+  const root = document.documentElement.style;
+  if (!rgb || !settings.dynamicAccent) {
+    accentRgb = "255, 255, 255";
+    root.setProperty("--accent", "#ffffff");
+    root.setProperty("--accent-rgb", "255, 255, 255");
+    root.setProperty("--on-accent", "#000000");
+    return;
+  }
+  const [r, g, b] = rgb;
+  accentRgb = `${r}, ${g}, ${b}`;
+  root.setProperty("--accent", `rgb(${r}, ${g}, ${b})`);
+  root.setProperty("--accent-rgb", accentRgb);
+  root.setProperty("--on-accent", 0.299 * r + 0.587 * g + 0.114 * b > 150 ? "#000000" : "#ffffff");
+}
+
+function extractAccentColor(src: string): Promise<[number, number, number] | null> {
+  if (accentCache.has(src)) return Promise.resolve(accentCache.get(src)!);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      const size = 32;
+      const canvas = document.createElement("canvas");
+      canvas.width = size;
+      canvas.height = size;
+      const ctx = canvas.getContext("2d");
+      if (!ctx) {
+        accentCache.set(src, null);
+        resolve(null);
+        return;
+      }
+      ctx.drawImage(img, 0, 0, size, size);
+      const data = ctx.getImageData(0, 0, size, size).data;
+      const buckets = new Map<number, [number, number, number, number]>();
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i + 3] < 128) continue;
+        const r = data[i];
+        const g = data[i + 1];
+        const b = data[i + 2];
+        const max = Math.max(r, g, b);
+        const min = Math.min(r, g, b);
+        if (max < 35 || min > 235) continue;
+        const key = ((r >> 3) << 10) | ((g >> 3) << 5) | (b >> 3);
+        const bucket = buckets.get(key);
+        if (bucket) {
+          bucket[0] += 1;
+          bucket[1] += r;
+          bucket[2] += g;
+          bucket[3] += b;
+        } else {
+          buckets.set(key, [1, r, g, b]);
+        }
+      }
+      let best: [number, number, number] | null = null;
+      let bestScore = -1;
+      for (const [count, sr, sg, sb] of buckets.values()) {
+        const r = sr / count;
+        const g = sg / count;
+        const b = sb / count;
+        const max = Math.max(r, g, b) / 255;
+        const min = Math.min(r, g, b) / 255;
+        const lum = (max + min) / 2;
+        const sat = max === min ? 0 : (max - min) / (1 - Math.abs(2 * lum - 1));
+        const score = count * (0.2 + sat * 2.2) * (1 - Math.abs(lum - 0.55));
+        if (score > bestScore) {
+          bestScore = score;
+          best = [r, g, b];
+        }
+      }
+      if (!best) {
+        accentCache.set(src, null);
+        resolve(null);
+        return;
+      }
+      let [r, g, b] = best;
+      const lum = 0.299 * r + 0.587 * g + 0.114 * b;
+      if (lum < 95 && lum > 0) {
+        const scale = 115 / lum;
+        r = Math.min(255, r * scale);
+        g = Math.min(255, g * scale);
+        b = Math.min(255, b * scale);
+      }
+      const rgb: [number, number, number] = [Math.round(r), Math.round(g), Math.round(b)];
+      accentCache.set(src, rgb);
+      resolve(rgb);
+    };
+    img.onerror = () => {
+      accentCache.set(src, null);
+      resolve(null);
+    };
+    img.src = src;
+  });
+}
+
+function updateAccentColor(art: string | null): void {
+  if (!settings.dynamicAccent || !art) {
+    applyAccent(null);
+    return;
+  }
+  extractAccentColor(art).then((rgb) => {
+    if (art === currentArtData && settings.dynamicAccent) {
+      applyAccent(rgb);
+    }
+  });
 }
 
 const artCache = new Map<string, string | null>();
@@ -954,6 +1123,14 @@ async function handleAddFolder(insertNext = false): Promise<void> {
   addTracks(scanned, insertNext);
 }
 
+function behindDistance(k: number): { t0: number; t1: number } {
+  const half = BAR_COUNT / 2;
+  const halfWidth = visualizerDom.clientWidth / 2 || 240;
+  const span = Math.max(1, halfWidth - 110);
+  const t0 = Math.min(1, Math.max(0, (((k + 0.5) / half) * halfWidth - 110) / span));
+  return { t0, t1: Math.min(1, t0 + halfWidth / half / span) };
+}
+
 function stepVisualizerBars(): void {
   idlePhase += isPlaying ? 0.045 : 0.02;
 
@@ -961,17 +1138,20 @@ function stepVisualizerBars(): void {
     analyser.getByteFrequencyData(freqData);
   }
 
+  const behind = settings.visualizerStyle === "behind";
+  const count = behind ? BAR_COUNT / 2 : BAR_COUNT;
   const minFreq = 40;
   const sampleRate = audioCtx?.sampleRate ?? 44100;
   const maxFreq = Math.min(14000, sampleRate / 2);
   const freqRatio = maxFreq / minFreq;
 
-  for (let i = 0; i < BAR_COUNT; i++) {
+  for (let i = 0; i < count; i++) {
     let target = 0.08 + 0.05 * Math.sin(idlePhase + i * 0.36);
+    const { t0, t1 } = behind ? behindDistance(i) : { t0: i / count, t1: (i + 1) / count };
 
     if (isPlaying && freqData && analyser) {
-      const f0 = minFreq * Math.pow(freqRatio, i / BAR_COUNT);
-      const f1 = minFreq * Math.pow(freqRatio, (i + 1) / BAR_COUNT);
+      const f0 = minFreq * Math.pow(freqRatio, t0);
+      const f1 = minFreq * Math.pow(freqRatio, behind ? Math.max(t0 + 0.02, t1) : t1);
       const binStart = Math.max(0, Math.min(freqData.length - 1, Math.round((f0 * analyser.fftSize) / sampleRate)));
       const binEnd = Math.max(binStart, Math.min(freqData.length - 1, Math.round((f1 * analyser.fftSize) / sampleRate)));
       let sum = 0;
@@ -983,25 +1163,38 @@ function stepVisualizerBars(): void {
       }
       const avg = sum / (binEnd - binStart + 1);
       const combined = (avg * 0.55 + peak * 0.45) / 255;
-      const tilt = 0.65 + 0.75 * (i / (BAR_COUNT - 1));
-      target = Math.min(0.96, Math.max(0.06, Math.pow(Math.min(1, combined * tilt), 1.65)));
+      const tilt = behind ? 0.72 + 0.85 * t0 : 0.65 + 0.75 * (i / (count - 1));
+      target = Math.min(0.96, Math.max(0.06, Math.pow(Math.min(1, combined * tilt), behind ? 1.45 : 1.65)));
     } else if (isPlaying) {
       target = 0.22 + 0.35 * Math.abs(Math.sin(idlePhase * 1.6 + i * 0.42));
     }
 
-    const smoothing = target > barHeights[i] ? 0.38 : 0.14;
-    barHeights[i] += (target - barHeights[i]) * smoothing;
+    if (behind) target *= 0.52 + 0.48 * Math.cos(t0 * Math.PI * 0.5);
+
+    const idx = behind ? count - 1 - i : i;
+    const smoothing = target > barHeights[idx] ? 0.38 : 0.14;
+    barHeights[idx] += (target - barHeights[idx]) * smoothing;
+    if (behind) barHeights[count + i] = barHeights[idx];
   }
 }
 
 function drawVisualizerDom(): void {
   stepVisualizerBars();
+  const behind = settings.visualizerStyle === "behind";
+  const half = BAR_COUNT / 2;
   for (let i = 0; i < BAR_COUNT; i++) {
     const bar = domBars[i];
     const h = barHeights[i];
-    const alpha = isPlaying ? 0.38 + h * 0.62 : 0.2 + h * 0.3;
+    const t0 = behind ? behindDistance(i < half ? half - 1 - i : i - half).t0 : 0;
+    const alpha = behind ? 1 - t0 * 0.78 : isPlaying ? 0.38 + h * 0.62 : 0.2 + h * 0.3;
+    const glow = isPlaying ? Math.max(0, (h - 0.12) / 0.88) : 0;
+    const atten = behind ? 1 - t0 * 0.25 : 1;
     bar.style.transform = `scaleY(${Math.max(0.04, h).toFixed(3)})`;
     bar.style.opacity = alpha.toFixed(3);
+    bar.style.boxShadow =
+      glow > 0.02
+        ? `0 0 ${(6 + glow * 8).toFixed(1)}px ${(glow * 1.5).toFixed(1)}px rgba(${accentRgb}, ${(glow * 0.9 * atten).toFixed(3)}), 0 0 ${(14 + glow * 18).toFixed(1)}px ${(glow * 3).toFixed(1)}px rgba(${accentRgb}, ${(glow * 0.55 * atten).toFixed(3)})`
+        : "none";
   }
 }
 
@@ -1088,11 +1281,17 @@ togglePauseHiddenBtn.addEventListener("click", () => {
   syncAnimationPause();
 });
 
+toggleDynamicAccentBtn.addEventListener("click", () => {
+  settings.dynamicAccent = !settings.dynamicAccent;
+  saveSettings();
+  updateSettingsUI();
+  updateAccentColor(currentArtData);
+});
+
 importBtn.addEventListener("click", () => void handleImport());
 toggleVisualBtn.addEventListener("click", () => {
   showVisualizer = !showVisualizer;
-  visualCard.classList.toggle("show-visualizer", showVisualizer);
-  toggleVisualBtn.classList.toggle("active", showVisualizer);
+  syncVisualizerUI();
   window.clearTimeout(visualizerHideTimer);
   if (showVisualizer) {
     visualizerActive = true;
@@ -1102,6 +1301,19 @@ toggleVisualBtn.addEventListener("click", () => {
       visualizerActive = false;
     }, 360);
   }
+});
+visStyleTrigger.addEventListener("click", (ev) => {
+  ev.stopPropagation();
+  setVisStyleMenuOpen(!isVisStyleMenuOpen);
+});
+visStyleOptions.forEach((opt) => {
+  opt.addEventListener("click", () => {
+    settings.visualizerStyle = opt.dataset.value === "card" ? "card" : "behind";
+    saveSettings();
+    updateSettingsUI();
+    syncVisualizerUI();
+    setVisStyleMenuOpen(false);
+  });
 });
 toggleQueueBtn.addEventListener("click", () => setQueueOpen(!isQueueOpen));
 closeQueueBtn.addEventListener("click", () => setQueueOpen(false));
@@ -1121,6 +1333,9 @@ menuAddFolderBtn.addEventListener("click", () => void handleAddFolder());
 document.addEventListener("click", (ev) => {
   if (isFilesMenuOpen && !queueFilesWrap.contains(ev.target as Node)) {
     setFilesMenuOpen(false);
+  }
+  if (isVisStyleMenuOpen && !visStyleDropdown.contains(ev.target as Node)) {
+    setVisStyleMenuOpen(false);
   }
 });
 
@@ -1173,6 +1388,10 @@ seekSlider.addEventListener("change", () => {
 
 window.addEventListener("keydown", (ev) => {
   if (ev.code === "Escape") {
+    if (isVisStyleMenuOpen) {
+      setVisStyleMenuOpen(false);
+      return;
+    }
     if (isFilesMenuOpen) {
       setFilesMenuOpen(false);
       return;
@@ -1265,6 +1484,8 @@ getCurrentWebview()
 
 applyVolume();
 updateSettingsUI();
+syncVisualizerUI();
+ensureAnimLoop();
 renderQueue();
 updateRepeatUI();
 refreshMarquees();

@@ -13,8 +13,8 @@
     "windows": [
       {
         "title": "klight",
-        "width": 360,
-        "height": 510,
+        "width": 446,
+        "height": 470,
         "minWidth": 280,
         "minHeight": 460,
         "resizable": false,
