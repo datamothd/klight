@@ -10,7 +10,8 @@
   --on-accent: #000000;
   --text-secondary: #999999;
   --text-muted: #5a5a5a;
-  --transition: 220ms cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --transition: 220ms var(--ease-out);
 }
 
 *,
@@ -98,7 +99,7 @@ input:focus-visible {
   border-radius: 6px;
   background: rgba(255, 255, 255, 0.13);
   pointer-events: none;
-  transition: transform 260ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: transform 260ms var(--ease-out);
 }
 
 .brand {
@@ -184,7 +185,7 @@ input:focus-visible {
 }
 
 .page:not([hidden]) {
-  animation: pageIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: pageIn 260ms var(--ease-out) both;
 }
 
 @keyframes pageIn {
@@ -368,7 +369,7 @@ input:focus-visible {
   transform: translateY(-4px) scale(0.96);
   pointer-events: none;
   z-index: 30;
-  transition: opacity 160ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 160ms ease, transform 180ms var(--ease-out);
 }
 
 .dropdown-menu {
@@ -470,11 +471,11 @@ input:focus-visible {
 }
 
 .pill-btn.style-cycling {
-  animation: styleCyclePop 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: styleCyclePop 320ms var(--ease-out);
 }
 
 .pill-btn.style-cycling svg {
-  animation: styleCycleIcon 320ms cubic-bezier(0.22, 1, 0.36, 1);
+  animation: styleCycleIcon 320ms var(--ease-out);
 }
 
 @keyframes styleCyclePop {
@@ -535,7 +536,7 @@ input:focus-visible {
   opacity: 0;
   pointer-events: none;
   z-index: 12;
-  transition: opacity 220ms ease, transform 240ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 220ms ease, transform 240ms var(--ease-out);
 }
 
 .volume-hud.visible {
@@ -565,10 +566,10 @@ input:focus-visible {
   overflow: visible;
   z-index: 2;
   transition:
-    width 360ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 360ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 360ms var(--ease-out),
+    border-radius 360ms var(--ease-out),
     background 300ms ease,
-    border-color 0ms;
+    border-color var(--frame-border-duration, 0ms) ease;
 }
 
 .visual-frame::after {
@@ -585,15 +586,10 @@ input:focus-visible {
 .visual-card.show-visualizer:not(.style-behind):not(.show-lyrics) .visual-frame,
 .visual-card.lyrics-card .visual-frame {
   width: 100%;
-  border-radius: 16px;
   background: var(--surface);
   border-color: var(--border);
   overflow: hidden;
-  transition:
-    width 360ms cubic-bezier(0.22, 1, 0.36, 1),
-    border-radius 360ms cubic-bezier(0.22, 1, 0.36, 1),
-    background 300ms ease,
-    border-color 300ms ease;
+  --frame-border-duration: 300ms;
 }
 
 .visual-card.show-visualizer:not(.style-behind):not(.show-lyrics) .visual-frame::after,
@@ -617,7 +613,7 @@ input:focus-visible {
   background: var(--surface-elevated);
   overflow: hidden;
   z-index: 2;
-  transition: width 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 240ms ease, transform 200ms cubic-bezier(0.22, 1, 0.36, 1), border-color 0ms, border-radius 360ms cubic-bezier(0.22, 1, 0.36, 1), background 240ms ease;
+  transition: width 360ms var(--ease-out), opacity 240ms ease, transform 200ms var(--ease-out), border-color 0ms, border-radius 360ms var(--ease-out), background 240ms ease;
 }
 
 .visual-card.lyrics-card .art-stage {
@@ -628,14 +624,10 @@ input:focus-visible {
 
 .visual-card.show-lyrics.lyrics-carousel .visual-frame {
   width: 100%;
-  border-radius: 16px;
 }
 
 .visual-card.show-visualizer.show-lyrics.lyrics-carousel.style-behind .visualizer-stage {
   opacity: 0.34;
-  transform: scaleY(1);
-  z-index: 1;
-  pointer-events: none;
 }
 
 .visual-card.show-lyrics.lyrics-carousel.style-behind .vis-half-right {
@@ -668,7 +660,7 @@ input:focus-visible {
   padding: 4px 10px;
   border-radius: 8px;
   overflow: hidden;
-  transition: transform 320ms cubic-bezier(0.22, 1, 0.36, 1), opacity 320ms ease, color 220ms ease, background 220ms ease;
+  transition: transform 320ms var(--ease-out), opacity 320ms ease, color 220ms ease, background 220ms ease;
 }
 
 .visual-card.lyrics-carousel .lyric-line.synced[data-offset="-2"] {
@@ -742,7 +734,7 @@ input:focus-visible {
   opacity: 0;
   transform: translateX(32px);
   pointer-events: none;
-  transition: opacity 260ms ease, transform 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 260ms ease, transform 360ms var(--ease-out);
 }
 
 .visual-card.show-lyrics .lyrics-stage {
@@ -767,6 +759,15 @@ input:focus-visible {
 
 .shell:not(.is-playing) .lyrics-scroll:not(:has(.lyrics-status)) {
   opacity: 0.48;
+}
+
+.lyrics-scroll.lyrics-switching {
+  opacity: 0 !important;
+  transition: opacity 140ms ease;
+}
+
+.lyrics-scroll.lyrics-switching .lyric-line {
+  transition: none !important;
 }
 
 .lyrics-scroll::-webkit-scrollbar {
@@ -839,7 +840,7 @@ input:focus-visible {
   opacity: 0;
   pointer-events: none;
   z-index: 3;
-  transition: opacity 260ms ease 60ms, transform 360ms cubic-bezier(0.22, 1, 0.36, 1), left 360ms cubic-bezier(0.22, 1, 0.36, 1), right 360ms cubic-bezier(0.22, 1, 0.36, 1), padding 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: opacity 260ms ease 60ms, transform 360ms var(--ease-out), left 360ms var(--ease-out), right 360ms var(--ease-out), padding 360ms var(--ease-out);
 }
 
 .visual-card.show-visualizer:not(.style-behind):not(.show-lyrics) .art-stage {
@@ -849,8 +850,7 @@ input:focus-visible {
   pointer-events: none;
 }
 
-.visual-card.show-visualizer:not(.style-behind):not(.show-lyrics) .art-img,
-.visual-card.show-visualizer:not(.style-behind):not(.show-lyrics) .art-placeholder {
+.visual-card.show-visualizer:not(.style-behind):not(.show-lyrics) :is(.art-img, .art-placeholder) {
   opacity: 0;
 }
 
@@ -892,15 +892,15 @@ input:focus-visible {
 .visual-card.style-behind .vis-half-right {
   left: calc(50% + 1.5px);
   right: 0;
-  transition: left 360ms cubic-bezier(0.22, 1, 0.36, 1), gap 360ms cubic-bezier(0.22, 1, 0.36, 1);
+  transition: left 360ms var(--ease-out), gap 360ms var(--ease-out);
 }
 
 .visual-card.style-behind .vis-bar {
   max-width: 6px;
 }
 
-.visualizer-dom {
-  width: 100%;
+.visualizer-dom,
+.vis-half {
   height: 100%;
   display: flex;
   align-items: center;
@@ -908,13 +908,12 @@ input:focus-visible {
   gap: 3px;
 }
 
+.visualizer-dom {
+  width: 100%;
+}
+
 .vis-half {
   flex: 1;
-  height: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 3px;
 }
 
 .vis-bar {
@@ -939,15 +938,15 @@ input:focus-visible {
   min-width: 0;
   max-width: 0;
   overflow: hidden;
-  transition: flex-grow 360ms cubic-bezier(0.22, 1, 0.36, 1), max-width 360ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease, background 300ms ease;
+  transition: flex-grow 360ms var(--ease-out), max-width 360ms var(--ease-out), opacity 140ms ease, background 300ms ease;
 }
 
-.visual-card.show-visualizer.show-lyrics.lyrics-carousel.style-behind .vis-bar.vis-extra {
+.visual-card.show-lyrics.lyrics-carousel.style-behind .vis-bar.vis-extra {
   flex: 1 1 0;
   max-width: 5px;
 }
 
-.visual-card.show-visualizer.show-lyrics.lyrics-carousel.style-behind .vis-half-left {
+.visual-card.show-lyrics.lyrics-carousel.style-behind .vis-half-left {
   animation: leftWaveExit 360ms cubic-bezier(0.45, 0, 0.85, 0.4) forwards;
 }
 
@@ -1204,9 +1203,9 @@ input:focus-visible {
   background: var(--surface);
   flex-shrink: 0;
   transition:
-    width 300ms cubic-bezier(0.22, 1, 0.36, 1),
+    width 300ms var(--ease-out),
     opacity 220ms ease,
-    padding 300ms cubic-bezier(0.22, 1, 0.36, 1);
+    padding 300ms var(--ease-out);
 }
 
 .workspace.queue-open .queue-panel {
@@ -1408,7 +1407,7 @@ input:focus-visible {
 }
 
 .queue-list.switching {
-  animation: pageIn 180ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: pageIn 180ms var(--ease-out) both;
 }
 
 .queue-list::-webkit-scrollbar-thumb {
@@ -1467,7 +1466,7 @@ input:focus-visible {
   border-radius: 10px;
   border: 1px solid transparent;
   cursor: pointer;
-  animation: trackPopIn 380ms cubic-bezier(0.22, 1, 0.36, 1) both;
+  animation: trackPopIn 380ms var(--ease-out) both;
   transition: background var(--transition), border-color var(--transition), transform var(--transition);
 }
 
@@ -1591,7 +1590,7 @@ input:focus-visible {
 
 .drop-overlay {
   position: fixed;
-  inset: 44px 12px 12px 12px;
+  inset: 44px 12px 12px;
   display: flex;
   flex-direction: column;
   border-radius: 16px;
@@ -1651,8 +1650,6 @@ input:focus-visible {
 
   .visual-card {
     margin: 8px 0;
-    height: 220px;
-    padding: 0;
   }
 
   .track-meta {
@@ -1664,14 +1661,12 @@ input:focus-visible {
   }
 
   .visualizer-stage {
-    inset: 0;
     padding: 16px;
   }
 
   .visual-card.style-behind .visualizer-stage {
     left: -13px;
     right: -13px;
-    padding: 16px 6px;
   }
 
   .visual-card.show-lyrics.lyrics-carousel.style-behind .vis-half-right {
@@ -1693,11 +1688,9 @@ input:focus-visible {
     border-left: 1px solid var(--border);
     box-shadow: -16px 0 40px rgba(0, 0, 0, 0.75);
     transform: translateX(100%);
-    opacity: 0;
-    pointer-events: none;
     z-index: 20;
     transition:
-      transform 300ms cubic-bezier(0.22, 1, 0.36, 1),
+      transform 300ms var(--ease-out),
       opacity 220ms ease;
   }
 
@@ -1705,7 +1698,5 @@ input:focus-visible {
     width: min(300px, 84vw);
     padding: 18px 16px 16px;
     transform: translateX(0);
-    opacity: 1;
-    pointer-events: auto;
   }
 }

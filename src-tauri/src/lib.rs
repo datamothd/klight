@@ -20,7 +20,11 @@ fn is_audio_file(path: &Path) -> bool {
         && path
             .extension()
             .and_then(|ext| ext.to_str())
-            .is_some_and(|ext| AUDIO_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
+            .is_some_and(|ext| {
+                AUDIO_EXTENSIONS
+                    .iter()
+                    .any(|allowed| ext.eq_ignore_ascii_case(allowed))
+            })
 }
 
 fn clean_tag(value: Option<std::borrow::Cow<'_, str>>) -> Option<String> {
@@ -62,26 +66,25 @@ fn track_from_path(path: &Path) -> TrackInfo {
     }
 }
 
-fn collect_audio_files(dir: &Path, out: &mut Vec<PathBuf>) {
-    let Ok(entries) = fs::read_dir(dir) else {
-        return;
-    };
-
-    for entry in entries.flatten() {
-        let path = entry.path();
-        if path.is_dir() {
-            collect_audio_files(&path, out);
-        } else if is_audio_file(&path) {
-            out.push(path);
+fn collect_audio_files(path: PathBuf, out: &mut Vec<PathBuf>) {
+    if path.is_dir() {
+        if let Ok(entries) = fs::read_dir(&path) {
+            for entry in entries.flatten() {
+                collect_audio_files(entry.path(), out);
+            }
         }
+    } else if is_audio_file(&path) {
+        out.push(path);
     }
 }
 
 #[tauri::command]
 fn scan_folder(folder: String) -> Vec<TrackInfo> {
-    let root = Path::new(&folder);
+    let root = PathBuf::from(folder);
     let mut files = Vec::new();
-    collect_audio_files(root, &mut files);
+    if root.is_dir() {
+        collect_audio_files(root, &mut files);
+    }
     files.sort();
     files.into_iter().map(|p| track_from_path(&p)).collect()
 }
@@ -90,12 +93,7 @@ fn scan_folder(folder: String) -> Vec<TrackInfo> {
 fn inspect_files(paths: Vec<String>) -> Vec<TrackInfo> {
     let mut files: Vec<PathBuf> = Vec::new();
     for raw in paths {
-        let path = PathBuf::from(raw);
-        if path.is_dir() {
-            collect_audio_files(&path, &mut files);
-        } else if is_audio_file(&path) {
-            files.push(path);
-        }
+        collect_audio_files(PathBuf::from(raw), &mut files);
     }
     files.into_iter().map(|p| track_from_path(&p)).collect()
 }

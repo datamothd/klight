@@ -287,76 +287,77 @@ app.innerHTML = `
 `;
 
 const appWindow = getCurrentWindow();
+const byId = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 
-const shell = document.getElementById("shell") as HTMLDivElement;
-const workspace = document.getElementById("workspace") as HTMLDivElement;
-const navPill = document.getElementById("navPill") as HTMLSpanElement;
-const navHomeBtn = document.getElementById("navHomeBtn") as HTMLButtonElement;
-const navSettingsBtn = document.getElementById("navSettingsBtn") as HTMLButtonElement;
-const homePage = document.getElementById("homePage") as HTMLElement;
-const settingsPage = document.getElementById("settingsPage") as HTMLElement;
-const toggleGaplessBtn = document.getElementById("toggleGaplessBtn") as HTMLButtonElement;
-const togglePauseHiddenBtn = document.getElementById("togglePauseHiddenBtn") as HTMLButtonElement;
-const toggleDynamicAccentBtn = document.getElementById("toggleDynamicAccentBtn") as HTMLButtonElement;
-const visStyleDropdown = document.getElementById("visStyleDropdown") as HTMLDivElement;
-const visStyleTrigger = document.getElementById("visStyleTrigger") as HTMLButtonElement;
-const visStyleLabel = document.getElementById("visStyleLabel") as HTMLSpanElement;
+const shell = byId<HTMLDivElement>("shell");
+const workspace = byId<HTMLDivElement>("workspace");
+const navPill = byId<HTMLSpanElement>("navPill");
+const navHomeBtn = byId<HTMLButtonElement>("navHomeBtn");
+const navSettingsBtn = byId<HTMLButtonElement>("navSettingsBtn");
+const homePage = byId<HTMLElement>("homePage");
+const settingsPage = byId<HTMLElement>("settingsPage");
+const toggleGaplessBtn = byId<HTMLButtonElement>("toggleGaplessBtn");
+const togglePauseHiddenBtn = byId<HTMLButtonElement>("togglePauseHiddenBtn");
+const toggleDynamicAccentBtn = byId<HTMLButtonElement>("toggleDynamicAccentBtn");
+const visStyleDropdown = byId<HTMLDivElement>("visStyleDropdown");
+const visStyleTrigger = byId<HTMLButtonElement>("visStyleTrigger");
+const visStyleLabel = byId<HTMLSpanElement>("visStyleLabel");
 const visStyleOptions = Array.from(visStyleDropdown.querySelectorAll<HTMLButtonElement>(".dropdown-option"));
-const toggleLyricsEnabledBtn = document.getElementById("toggleLyricsEnabledBtn") as HTMLButtonElement;
-const lyricsStyleRow = document.getElementById("lyricsStyleRow") as HTMLDivElement;
-const lyricsStyleDropdown = document.getElementById("lyricsStyleDropdown") as HTMLDivElement;
-const lyricsStyleTrigger = document.getElementById("lyricsStyleTrigger") as HTMLButtonElement;
-const lyricsStyleLabel = document.getElementById("lyricsStyleLabel") as HTMLSpanElement;
+const toggleLyricsEnabledBtn = byId<HTMLButtonElement>("toggleLyricsEnabledBtn");
+const lyricsStyleRow = byId<HTMLDivElement>("lyricsStyleRow");
+const lyricsStyleDropdown = byId<HTMLDivElement>("lyricsStyleDropdown");
+const lyricsStyleTrigger = byId<HTMLButtonElement>("lyricsStyleTrigger");
+const lyricsStyleLabel = byId<HTMLSpanElement>("lyricsStyleLabel");
 const lyricsStyleOptions = Array.from(lyricsStyleDropdown.querySelectorAll<HTMLButtonElement>(".dropdown-option"));
-const winMinBtn = document.getElementById("winMinBtn") as HTMLButtonElement;
-const winCloseBtn = document.getElementById("winCloseBtn") as HTMLButtonElement;
-const importBtn = document.getElementById("importBtn") as HTMLButtonElement;
-const toggleVisualBtn = document.getElementById("toggleVisualBtn") as HTMLButtonElement;
-const toggleLyricsBtn = document.getElementById("toggleLyricsBtn") as HTMLButtonElement;
-const toggleQueueBtn = document.getElementById("toggleQueueBtn") as HTMLButtonElement;
-const closeQueueBtn = document.getElementById("closeQueueBtn") as HTMLButtonElement;
-const queueBackdrop = document.getElementById("queueBackdrop") as HTMLDivElement;
-const tabQueueBtn = document.getElementById("tabQueueBtn") as HTMLButtonElement;
-const tabRecentBtn = document.getElementById("tabRecentBtn") as HTMLButtonElement;
-const queueFilesWrap = document.getElementById("queueFilesWrap") as HTMLDivElement;
-const queueFilesBtn = document.getElementById("queueFilesBtn") as HTMLButtonElement;
-const queueFilesMenu = document.getElementById("queueFilesMenu") as HTMLDivElement;
-const menuNextFilesBtn = document.getElementById("menuNextFilesBtn") as HTMLButtonElement;
-const menuNextFolderBtn = document.getElementById("menuNextFolderBtn") as HTMLButtonElement;
-const menuAddFilesBtn = document.getElementById("menuAddFilesBtn") as HTMLButtonElement;
-const menuAddFolderBtn = document.getElementById("menuAddFolderBtn") as HTMLButtonElement;
-const visualCard = document.getElementById("visualCard") as HTMLDivElement;
-const artStage = document.getElementById("artStage") as HTMLDivElement;
-const artImg = document.getElementById("artImg") as HTMLImageElement;
-const artPlaceholder = document.getElementById("artPlaceholder") as HTMLDivElement;
-const lyricsStage = document.getElementById("lyricsStage") as HTMLDivElement;
-const lyricsScroll = document.getElementById("lyricsScroll") as HTMLDivElement;
-const visualizerDom = document.getElementById("visualizerDom") as HTMLDivElement;
-const volumeHud = document.getElementById("volumeHud") as HTMLDivElement;
-const volumeHudFill = document.getElementById("volumeHudFill") as HTMLDivElement;
-const seekSlider = document.getElementById("seekSlider") as HTMLInputElement;
-const trackMeta = document.getElementById("trackMeta") as HTMLDivElement;
-const trackTitleWrap = document.getElementById("trackTitleWrap") as HTMLDivElement;
-const trackTitle = document.getElementById("trackTitle") as HTMLSpanElement;
-const trackSubtitleWrap = document.getElementById("trackSubtitleWrap") as HTMLDivElement;
-const trackSubtitle = document.getElementById("trackSubtitle") as HTMLSpanElement;
-const currentTimeEl = document.getElementById("currentTime") as HTMLSpanElement;
-const durationTimeEl = document.getElementById("durationTime") as HTMLSpanElement;
-const shuffleBtn = document.getElementById("shuffleBtn") as HTMLButtonElement;
-const prevBtn = document.getElementById("prevBtn") as HTMLButtonElement;
-const playBtn = document.getElementById("playBtn") as HTMLButtonElement;
-const nextBtn = document.getElementById("nextBtn") as HTMLButtonElement;
-const repeatBtn = document.getElementById("repeatBtn") as HTMLButtonElement;
-const repeatBadge = document.getElementById("repeatBadge") as HTMLSpanElement;
-const queueCount = document.getElementById("queueCount") as HTMLSpanElement;
-const recentCount = document.getElementById("recentCount") as HTMLSpanElement;
+const winMinBtn = byId<HTMLButtonElement>("winMinBtn");
+const winCloseBtn = byId<HTMLButtonElement>("winCloseBtn");
+const importBtn = byId<HTMLButtonElement>("importBtn");
+const toggleVisualBtn = byId<HTMLButtonElement>("toggleVisualBtn");
+const toggleLyricsBtn = byId<HTMLButtonElement>("toggleLyricsBtn");
+const toggleQueueBtn = byId<HTMLButtonElement>("toggleQueueBtn");
+const closeQueueBtn = byId<HTMLButtonElement>("closeQueueBtn");
+const queueBackdrop = byId<HTMLDivElement>("queueBackdrop");
+const tabQueueBtn = byId<HTMLButtonElement>("tabQueueBtn");
+const tabRecentBtn = byId<HTMLButtonElement>("tabRecentBtn");
+const queueFilesWrap = byId<HTMLDivElement>("queueFilesWrap");
+const queueFilesBtn = byId<HTMLButtonElement>("queueFilesBtn");
+const queueFilesMenu = byId<HTMLDivElement>("queueFilesMenu");
+const menuNextFilesBtn = byId<HTMLButtonElement>("menuNextFilesBtn");
+const menuNextFolderBtn = byId<HTMLButtonElement>("menuNextFolderBtn");
+const menuAddFilesBtn = byId<HTMLButtonElement>("menuAddFilesBtn");
+const menuAddFolderBtn = byId<HTMLButtonElement>("menuAddFolderBtn");
+const visualCard = byId<HTMLDivElement>("visualCard");
+const artStage = byId<HTMLDivElement>("artStage");
+const artImg = byId<HTMLImageElement>("artImg");
+const artPlaceholder = byId<HTMLDivElement>("artPlaceholder");
+const lyricsStage = byId<HTMLDivElement>("lyricsStage");
+const lyricsScroll = byId<HTMLDivElement>("lyricsScroll");
+const visualizerDom = byId<HTMLDivElement>("visualizerDom");
+const volumeHud = byId<HTMLDivElement>("volumeHud");
+const volumeHudFill = byId<HTMLDivElement>("volumeHudFill");
+const seekSlider = byId<HTMLInputElement>("seekSlider");
+const trackMeta = byId<HTMLDivElement>("trackMeta");
+const trackTitleWrap = byId<HTMLDivElement>("trackTitleWrap");
+const trackTitle = byId<HTMLSpanElement>("trackTitle");
+const trackSubtitleWrap = byId<HTMLDivElement>("trackSubtitleWrap");
+const trackSubtitle = byId<HTMLSpanElement>("trackSubtitle");
+const currentTimeEl = byId<HTMLSpanElement>("currentTime");
+const durationTimeEl = byId<HTMLSpanElement>("durationTime");
+const shuffleBtn = byId<HTMLButtonElement>("shuffleBtn");
+const prevBtn = byId<HTMLButtonElement>("prevBtn");
+const playBtn = byId<HTMLButtonElement>("playBtn");
+const nextBtn = byId<HTMLButtonElement>("nextBtn");
+const repeatBtn = byId<HTMLButtonElement>("repeatBtn");
+const repeatBadge = byId<HTMLSpanElement>("repeatBadge");
+const queueCount = byId<HTMLSpanElement>("queueCount");
+const recentCount = byId<HTMLSpanElement>("recentCount");
 const queuePanel = workspace.querySelector(".queue-panel") as HTMLElement;
-const queueList = document.getElementById("queueList") as HTMLDivElement;
-const queueDropPill = document.getElementById("queueDropPill") as HTMLDivElement;
-const clearBtn = document.getElementById("clearBtn") as HTMLButtonElement;
-const dropOverlay = document.getElementById("dropOverlay") as HTMLDivElement;
-const dropZoneNext = document.getElementById("dropZoneNext") as HTMLDivElement;
-const dropZoneQueue = document.getElementById("dropZoneQueue") as HTMLDivElement;
+const queueList = byId<HTMLDivElement>("queueList");
+const queueDropPill = byId<HTMLDivElement>("queueDropPill");
+const clearBtn = byId<HTMLButtonElement>("clearBtn");
+const dropOverlay = byId<HTMLDivElement>("dropOverlay");
+const dropZoneNext = byId<HTMLDivElement>("dropZoneNext");
+const dropZoneQueue = byId<HTMLDivElement>("dropZoneQueue");
 
 let activeAudio = new Audio();
 let standbyAudio = new Audio();
@@ -387,6 +388,7 @@ let lyricsBeforeCardWave = false;
 let lyricsRequestId = 0;
 let activeLyricIndex = -1;
 let currentSyncedLines: LyricsLine[] = [];
+let lyricsSwitchTimer = 0;
 const lyricsCache = new Map<string, LyricsData | null>();
 let visualizerActive = showVisualizer;
 let visualizerHideTimer = 0;
@@ -507,13 +509,12 @@ function setLyricsStyleMenuOpen(openState: boolean): void {
   setDropdownOpen(lyricsStyleDropdown, lyricsStyleTrigger, openState);
 }
 
+function hasCarouselLyrics(): boolean {
+  return settings.lyricsEnabled && settings.lyricsStyle === "carousel" && currentSyncedLines.length > 0;
+}
+
 function isCarouselActive(): boolean {
-  return (
-    settings.lyricsEnabled &&
-    showLyrics &&
-    settings.lyricsStyle === "carousel" &&
-    currentSyncedLines.length > 0
-  );
+  return showLyrics && hasCarouselLyrics();
 }
 
 let dragTargetMode: "next" | "queue" = "queue";
@@ -536,15 +537,12 @@ function updateVisualizerLoop(): void {
   } else {
     visualizerHideTimer = window.setTimeout(() => {
       visualizerActive = false;
-    }, 360);
+    }, 450);
   }
 }
 
 function syncLyricsUI(): void {
-  const hasCarousel =
-    settings.lyricsEnabled &&
-    settings.lyricsStyle === "carousel" &&
-    currentSyncedLines.length > 0;
+  const hasCarousel = hasCarouselLyrics();
   const carousel = showLyrics && hasCarousel;
   if (carousel) lyricsScroll.scrollTop = 0;
   visualCard.classList.toggle("show-lyrics", showLyrics);
@@ -635,6 +633,7 @@ function renderLyricsStatus(text: string): void {
   el.className = "lyrics-status";
   el.textContent = text;
   lyricsScroll.replaceChildren(el);
+  syncLyricsUI();
 }
 
 function updateCarouselOffsets(centerIdx: number): void {
@@ -672,6 +671,10 @@ function updateCarouselOffsets(centerIdx: number): void {
     const y = diff < -2 ? ym2 - 36 : diff > 2 ? yp2 + 36 : offsets[diff];
     el.style.setProperty("--carousel-y", `${Math.round(y)}px`);
   }
+}
+
+function refreshCarouselOffsets(): void {
+  if (isCarouselActive()) updateCarouselOffsets(Math.max(0, activeLyricIndex));
 }
 
 function updateActiveLyricProgress(time: number): void {
@@ -730,18 +733,12 @@ function syncActiveLyric(time: number, instant = false): void {
 }
 
 function renderLyrics(data: LyricsData | null): void {
+  if (!data || data.instrumental || (!data.synced?.length && !data.plain)) {
+    renderLyricsStatus(data?.instrumental ? "instrumental" : "no lyrics found");
+    return;
+  }
   activeLyricIndex = -1;
   currentSyncedLines = [];
-  if (!data) {
-    renderLyricsStatus("no lyrics found");
-    syncLyricsUI();
-    return;
-  }
-  if (data.instrumental) {
-    renderLyricsStatus("instrumental");
-    syncLyricsUI();
-    return;
-  }
   const fragment = document.createDocumentFragment();
   if (data.synced && data.synced.length > 0) {
     currentSyncedLines = data.synced;
@@ -759,41 +756,32 @@ function renderLyrics(data: LyricsData | null): void {
       });
       fragment.append(btn);
     });
-    lyricsScroll.replaceChildren(fragment);
-    syncLyricsUI();
-    if (isCarouselActive()) {
-      updateCarouselOffsets(0);
-    }
-    syncActiveLyric(activeAudio.currentTime, true);
-    return;
-  }
-  if (data.plain) {
+  } else if (data.plain) {
     for (const line of data.plain.split(/\r?\n/)) {
       const div = document.createElement("div");
       div.className = "lyric-line plain";
       div.textContent = line || "\u00a0";
       fragment.append(div);
     }
-    lyricsScroll.replaceChildren(fragment);
-    syncLyricsUI();
-    return;
   }
-  renderLyricsStatus("no lyrics found");
+  lyricsScroll.replaceChildren(fragment);
   syncLyricsUI();
+  if (currentSyncedLines.length > 0) {
+    refreshCarouselOffsets();
+    syncActiveLyric(activeAudio.currentTime, true);
+  }
 }
 
 function loadLyricsForCurrent(): void {
   if (!settings.lyricsEnabled || !showLyrics) return;
   if (currentIndex < 0 || currentIndex >= tracks.length) {
     renderLyricsStatus("no track selected");
-    syncLyricsUI();
     return;
   }
   const track = tracks[currentIndex];
   const reqId = ++lyricsRequestId;
   if (!lyricsCache.has(track.path)) {
     renderLyricsStatus("loading lyrics...");
-    syncLyricsUI();
   }
   fetchLyrics(track).then((data) => {
     if (reqId !== lyricsRequestId || !showLyrics || !settings.lyricsEnabled) return;
@@ -830,11 +818,7 @@ function setPage(page: PageId): void {
   }
   if (isHome) {
     window.setTimeout(refreshMarquees, 20);
-    requestAnimationFrame(() => {
-      if (isCarouselActive()) {
-        updateCarouselOffsets(activeLyricIndex < 0 ? 0 : activeLyricIndex);
-      }
-    });
+    requestAnimationFrame(refreshCarouselOffsets);
   } else {
     requestAnimationFrame(() => {
       positionDropdown(visStyleDropdown);
@@ -1110,12 +1094,11 @@ function fetchTrackArt(path: string): void {
 }
 
 function resetEmptyPlayer(): void {
-  activeAudio.pause();
-  activeAudio.removeAttribute("src");
-  activeAudio.load();
-  standbyAudio.pause();
-  standbyAudio.removeAttribute("src");
-  standbyAudio.load();
+  for (const audio of [activeAudio, standbyAudio]) {
+    audio.pause();
+    audio.removeAttribute("src");
+    audio.load();
+  }
   preloadedPath = null;
   currentIndex = -1;
   seekProgress = 0;
@@ -1254,6 +1237,12 @@ function advanceToTrack(targetIndex: number): void {
   }
 }
 
+function restartTrack(): void {
+  activeAudio.currentTime = 0;
+  seekProgress = 0;
+  updateSeekUI();
+}
+
 function playNext(fromEnded = false): void {
   if (tracks.length === 0) return;
   if (tracks.length === 1 && currentIndex === 0) {
@@ -1264,9 +1253,7 @@ function playNext(fromEnded = false): void {
       renderQueue();
       return;
     }
-    activeAudio.currentTime = 0;
-    seekProgress = 0;
-    updateSeekUI();
+    restartTrack();
     playAudio();
     return;
   }
@@ -1288,9 +1275,7 @@ function playNext(fromEnded = false): void {
 
 function playPrev(): void {
   if (activeAudio.currentTime > 3) {
-    activeAudio.currentTime = 0;
-    seekProgress = 0;
-    updateSeekUI();
+    restartTrack();
     return;
   }
   if (recentTracks.length > 0) {
@@ -1304,9 +1289,7 @@ function playPrev(): void {
     return;
   }
   if (tracks.length > 0) {
-    activeAudio.currentTime = 0;
-    seekProgress = 0;
-    updateSeekUI();
+    restartTrack();
   }
 }
 
@@ -1377,13 +1360,9 @@ function renderQueue(): void {
   queueCount.textContent = String(tracks.length);
   recentCount.textContent = String(recentTracks.length);
 
-  if (activeQueueTab === "queue") {
-    clearBtn.disabled = tracks.length === 0 || (tracks.length === 1 && currentIndex === 0);
-  } else {
-    clearBtn.disabled = recentTracks.length === 0;
-  }
-
-  const list = activeQueueTab === "queue" ? tracks : recentTracks;
+  const isQueue = activeQueueTab === "queue";
+  const list = isQueue ? tracks : recentTracks;
+  clearBtn.disabled = list.length === 0 || (isQueue && list.length === 1 && currentIndex === 0);
 
   if (list.length === 0) {
     const msg =
@@ -1403,7 +1382,7 @@ function renderQueue(): void {
   const fragment = document.createDocumentFragment();
 
   list.forEach((track, idx) => {
-    const isCurrent = activeQueueTab === "queue" && idx === currentIndex;
+    const isCurrent = isQueue && idx === currentIndex;
     const item = document.createElement("div");
     item.className = isCurrent ? "track-item current" : "track-item";
     if (lastRenderedPaths.has(track.path)) {
@@ -1696,9 +1675,7 @@ function bindAudioEvents(el: HTMLAudioElement): void {
   el.addEventListener("ended", () => {
     if (el !== activeAudio || gaplessSwapping) return;
     if (repeatMode === "one") {
-      el.currentTime = 0;
-      seekProgress = 0;
-      updateSeekUI();
+      restartTrack();
       el.play().catch(() => updatePlayState(false));
       return;
     }
@@ -1772,23 +1749,26 @@ function setLyricsStyle(style: LyricsStyle): void {
   settings.lyricsStyle = style;
   saveSettings();
   updateSettingsUI();
-  syncLyricsUI();
   if (showLyrics && currentSyncedLines.length > 0) {
-    if (isCarouselActive()) {
-      updateCarouselOffsets(activeLyricIndex < 0 ? 0 : activeLyricIndex);
-      requestAnimationFrame(() => {
-        if (isCarouselActive()) {
-          updateCarouselOffsets(activeLyricIndex < 0 ? 0 : activeLyricIndex);
+    window.clearTimeout(lyricsSwitchTimer);
+    lyricsScroll.classList.add("lyrics-switching");
+    lyricsSwitchTimer = window.setTimeout(() => {
+      syncLyricsUI();
+      if (isCarouselActive()) {
+        refreshCarouselOffsets();
+      } else {
+        const idx = activeLyricIndex;
+        activeLyricIndex = -1;
+        syncActiveLyric(activeAudio.currentTime, true);
+        if (activeLyricIndex === -1 && idx >= 0) {
+          activeLyricIndex = idx;
         }
-      });
-    } else {
-      const idx = activeLyricIndex;
-      activeLyricIndex = -1;
-      syncActiveLyric(activeAudio.currentTime, true);
-      if (activeLyricIndex === -1 && idx >= 0) {
-        activeLyricIndex = idx;
       }
-    }
+      void lyricsScroll.offsetWidth;
+      lyricsScroll.classList.remove("lyrics-switching");
+    }, 140);
+  } else {
+    syncLyricsUI();
   }
 }
 
@@ -1952,6 +1932,11 @@ seekSlider.addEventListener("change", () => {
 });
 
 window.addEventListener("keydown", (ev) => {
+  if (ev.altKey && ev.key === "F4") return;
+  if (/^F([1-9]|1[0-2])$/.test(ev.key) || ev.ctrlKey || ev.metaKey || ev.altKey) {
+    ev.preventDefault();
+    return;
+  }
   if (ev.code === "Escape") {
     if (isVisStyleMenuOpen) {
       setVisStyleMenuOpen(false);
@@ -2030,23 +2015,13 @@ window.addEventListener("keydown", (ev) => {
 
 window.addEventListener("resize", () => {
   refreshMarquees();
-  if (isCarouselActive()) {
-    updateCarouselOffsets(activeLyricIndex < 0 ? 0 : activeLyricIndex);
-  }
+  refreshCarouselOffsets();
 });
 
 document.addEventListener("visibilitychange", () => {
   isDocHidden = document.hidden;
   syncAnimationPause();
 });
-
-function stopDragAutoScroll(): void {
-  dragAutoScrollDir = 0;
-  if (dragAutoScrollRaf !== null) {
-    cancelAnimationFrame(dragAutoScrollRaf);
-    dragAutoScrollRaf = null;
-  }
-}
 
 function stepDragAutoScroll(): void {
   if (dragAutoScrollDir === 0) {
@@ -2059,10 +2034,11 @@ function stepDragAutoScroll(): void {
 
 function setDragAutoScroll(dir: -1 | 0 | 1): void {
   dragAutoScrollDir = dir;
-  if (dir !== 0 && dragAutoScrollRaf === null) {
+  if (dir === 0) {
+    if (dragAutoScrollRaf !== null) cancelAnimationFrame(dragAutoScrollRaf);
+    dragAutoScrollRaf = null;
+  } else if (dragAutoScrollRaf === null) {
     dragAutoScrollRaf = requestAnimationFrame(stepDragAutoScroll);
-  } else if (dir === 0) {
-    stopDragAutoScroll();
   }
 }
 
@@ -2075,7 +2051,7 @@ function clearDragUI(): void {
   queueDropIndicator.hidden = true;
   queueDropIndicator.remove();
   queueDropIndex = null;
-  stopDragAutoScroll();
+  setDragAutoScroll(0);
 }
 
 function updateDragPosition(pos: { x: number; y: number }): void {
@@ -2098,27 +2074,20 @@ function updateDragPosition(pos: { x: number; y: number }): void {
     }
     queueDropPill.classList.remove("active");
     const listRect = queueList.getBoundingClientRect();
+    let scrollDir: -1 | 0 | 1 = 0;
     if (x >= listRect.left && x <= listRect.right) {
-      if (y >= listRect.top && y < listRect.top + 36) setDragAutoScroll(-1);
-      else if (y > listRect.bottom - 36 && y <= listRect.bottom) setDragAutoScroll(1);
-      else setDragAutoScroll(0);
-    } else {
-      setDragAutoScroll(0);
+      if (y >= listRect.top && y < listRect.top + 36) scrollDir = -1;
+      else if (y > listRect.bottom - 36 && y <= listRect.bottom) scrollDir = 1;
     }
+    setDragAutoScroll(scrollDir);
     const items = Array.from(queueList.querySelectorAll<HTMLElement>(".track-item"));
-    let idx = items.length;
-    let top = 0;
-    for (let i = 0; i < items.length; i++) {
-      const rect = items[i].getBoundingClientRect();
-      if (y < rect.top + rect.height / 2) {
-        idx = i;
-        top = items[i].offsetTop - 2;
-        break;
-      }
-      if (i === items.length - 1) {
-        top = items[i].offsetTop + items[i].offsetHeight + 1;
-      }
-    }
+    const before = items.findIndex((item) => {
+      const rect = item.getBoundingClientRect();
+      return y < rect.top + rect.height / 2;
+    });
+    const idx = before < 0 ? items.length : before;
+    const last = items[items.length - 1];
+    const top = before >= 0 ? items[before].offsetTop - 2 : last ? last.offsetTop + last.offsetHeight + 1 : 0;
     queueDropIndex = idx;
     queueDropIndicator.style.top = `${Math.max(0, top)}px`;
     queueDropIndicator.hidden = items.length === 0;
@@ -2135,12 +2104,10 @@ function updateDragPosition(pos: { x: number; y: number }): void {
 
 getCurrentWebview()
   .onDragDropEvent(async (event) => {
-    if (event.payload.type === "enter") {
-      if (isQueueOpen && activeQueueTab !== "queue") {
+    if (event.payload.type === "enter" || event.payload.type === "over") {
+      if (event.payload.type === "enter" && isQueueOpen && activeQueueTab !== "queue") {
         setActiveTab("queue");
       }
-      updateDragPosition(event.payload.position);
-    } else if (event.payload.type === "over") {
       updateDragPosition(event.payload.position);
     } else if (event.payload.type === "leave") {
       clearDragUI();
@@ -2152,11 +2119,7 @@ getCurrentWebview()
       const paths = event.payload.paths;
       if (paths.length > 0) {
         const inspected = await invoke<Track[]>("inspect_files", { paths });
-        if (toQueue) {
-          addTracks(inspected, false, insertIdx);
-        } else {
-          addTracks(inspected, insertNext);
-        }
+        addTracks(inspected, !toQueue && insertNext, toQueue ? insertIdx : undefined);
       }
     }
   })
