@@ -1,5 +1,7 @@
+use lofty::config::WriteOptions;
 use lofty::file::TaggedFileExt;
-use lofty::tag::Accessor;
+use lofty::picture::{MimeType, Picture, PictureType};
+use lofty::tag::{Accessor, Tag, TagExt};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
@@ -122,6 +124,38 @@ fn base64_encode(input: &[u8]) -> String {
     out
 }
 
+fn base64_decode(input: &str) -> Option<Vec<u8>> {
+    fn val(b: u8) -> Option<u8> {
+        match b {
+            b'A'..=b'Z' => Some(b - b'A'),
+            b'a'..=b'z' => Some(b - b'a' + 26),
+            b'0'..=b'9' => Some(b - b'0' + 52),
+            b'+' => Some(62),
+            b'/' => Some(63),
+            _ => None,
+        }
+    }
+    let bytes: Vec<u8> = input.bytes().filter(|b| !b.is_ascii_whitespace()).collect();
+    if bytes.is_empty() || bytes.len() % 4 != 0 {
+        return None;
+    }
+    let mut out = Vec::with_capacity(bytes.len() / 4 * 3);
+    for chunk in bytes.chunks(4) {
+        let a = val(chunk[0])?;
+        let b = val(chunk[1])?;
+        out.push((a << 2) | (b >> 4));
+        if chunk[2] != b'=' {
+            let c = val(chunk[2])?;
+            out.push((b << 4) | (c >> 2));
+            if chunk[3] != b'=' {
+                let d = val(chunk[3])?;
+                out.push((c << 6) | d);
+            }
+        }
+    }
+    Some(out)
+}
+
 #[tauri::command]
 fn get_track_art(path: String) -> Option<String> {
     let tagged = lofty::read_from_path(&path).ok()?;
@@ -135,6 +169,56 @@ fn get_track_art(path: String) -> Option<String> {
     ))
 }
 
+#[tauri::command]
+fn write_track_metadata(
+    path: String,
+    title: Option<String>,
+    artist: Option<String>,
+    album: Option<String>,
+    artwork_base64: Option<String>,
+    artwork_mime: Option<String>,
+) -> Result<(), String> {
+    let mut tagged = lofty::read_from_path(&path).map_err(|e| e.to_string())?;
+    if tagged.primary_tag().is_none() {
+        tagged.insert_tag(Tag::new(tagged.primary_tag_type()));
+    }
+    let tag = tagged
+        .primary_tag_mut()
+        .ok_or_else(|| "no writable tag".to_string())?;
+    let nonempty = |value: Option<String>| value.filter(|s| !s.trim().is_empty());
+    if let Some(t) = nonempty(title) {
+        tag.set_title(t);
+    }
+    if let Some(a) = nonempty(artist) {
+        tag.set_artist(a);
+    }
+    if let Some(al) = nonempty(album) {
+        tag.set_album(al);
+    }
+    if let Some(b64) = artwork_base64 {
+        let bytes = base64_decode(&b64).ok_or_else(|| "invalid artwork data".to_string())?;
+        let mime = artwork_mime.as_deref().unwrap_or("image/jpeg");
+        let pic = Picture::new_unchecked(
+            PictureType::CoverFront,
+            Some(MimeType::from_str(mime)),
+            None,
+            bytes,
+        );
+        if tag.pictures().is_empty() {
+            tag.push_picture(pic);
+        } else {
+            let idx = tag
+                .pictures()
+                .iter()
+                .position(|p| p.pic_type() == PictureType::CoverFront)
+                .unwrap_or(0);
+            tag.set_picture(idx, pic);
+        }
+    }
+    tag.save_to_path(&path, WriteOptions::default())
+        .map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -142,7 +226,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             scan_folder,
             inspect_files,
-            get_track_art
+            get_track_art,
+            write_track_metadata
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");

@@ -23,6 +23,13 @@ interface LyricsData {
   instrumental: boolean;
 }
 
+interface ExternalMetadata {
+  title: string;
+  artist: string;
+  album: string | null;
+  artworkData: string | null;
+}
+
 type VisualizerStyle = "behind" | "card";
 type LyricsStyle = "carousel" | "card";
 
@@ -33,6 +40,9 @@ interface Settings {
   dynamicAccent: boolean;
   lyricsEnabled: boolean;
   lyricsStyle: LyricsStyle;
+  externalMetadata: boolean;
+  overwriteMetadata: boolean;
+  writeMetadataToFile: boolean;
 }
 
 type RepeatMode = "off" | "all" | "one";
@@ -78,6 +88,9 @@ const DEFAULT_SETTINGS: Settings = {
   dynamicAccent: false,
   lyricsEnabled: true,
   lyricsStyle: "carousel",
+  externalMetadata: false,
+  overwriteMetadata: false,
+  writeMetadataToFile: false,
 };
 
 function loadSettings(): Settings {
@@ -92,6 +105,9 @@ function loadSettings(): Settings {
       dynamicAccent: parsed.dynamicAccent === true,
       lyricsEnabled: parsed.lyricsEnabled !== false,
       lyricsStyle: parsed.lyricsStyle === "card" ? "card" : "carousel",
+      externalMetadata: parsed.externalMetadata === true,
+      overwriteMetadata: parsed.overwriteMetadata === true,
+      writeMetadataToFile: parsed.writeMetadataToFile === true,
     };
   } catch {
     return { ...DEFAULT_SETTINGS };
@@ -116,10 +132,10 @@ function settingRow(title: string, desc: string, control: string, id = ""): stri
   </div>`;
 }
 
-function toggleSetting(id: string, title: string, desc: string): string {
+function toggleSetting(id: string, title: string, desc: string, rowId = ""): string {
   return settingRow(title, desc, `<button class="toggle" id="${id}" role="switch" aria-label="${title}">
     <span class="toggle-knob"></span>
-  </button>`);
+  </button>`, rowId);
 }
 
 function dropdownSetting(id: string, title: string, desc: string, options: Record<string, string>, rowId = ""): string {
@@ -237,6 +253,12 @@ app.innerHTML = `
 
           ${toggleSetting("toggleLyricsEnabledBtn", "lyrics", "fetch and display lyrics from lrclib")}
           ${dropdownSetting("lyricsStyle", "lyrics style", "choose how synced lyrics are displayed", { carousel: "carousel", card: "combined pill" }, "lyricsStyleRow")}
+
+          <div class="settings-heading">metadata</div>
+
+          ${toggleSetting("toggleExternalMetadataBtn", "external metadata", "fetch missing song metadata and artwork online")}
+          ${toggleSetting("toggleOverwriteMetadataBtn", "replace existing metadata", "overwrite embedded tags with fetched metadata", "overwriteMetadataRow")}
+          ${toggleSetting("toggleWriteMetadataBtn", "write metadata to file", "save fetched metadata and artwork to the audio file", "writeMetadataRow")}
         </section>
       </div>
 
@@ -312,6 +334,11 @@ const lyricsStyleDropdown = byId<HTMLDivElement>("lyricsStyleDropdown");
 const lyricsStyleTrigger = byId<HTMLButtonElement>("lyricsStyleTrigger");
 const lyricsStyleLabel = byId<HTMLSpanElement>("lyricsStyleLabel");
 const lyricsStyleOptions = Array.from(lyricsStyleDropdown.querySelectorAll<HTMLButtonElement>(".dropdown-option"));
+const toggleExternalMetadataBtn = byId<HTMLButtonElement>("toggleExternalMetadataBtn");
+const overwriteMetadataRow = byId<HTMLDivElement>("overwriteMetadataRow");
+const toggleOverwriteMetadataBtn = byId<HTMLButtonElement>("toggleOverwriteMetadataBtn");
+const writeMetadataRow = byId<HTMLDivElement>("writeMetadataRow");
+const toggleWriteMetadataBtn = byId<HTMLButtonElement>("toggleWriteMetadataBtn");
 const winMinBtn = byId<HTMLButtonElement>("winMinBtn");
 const winCloseBtn = byId<HTMLButtonElement>("winCloseBtn");
 const importBtn = byId<HTMLButtonElement>("importBtn");
@@ -393,6 +420,8 @@ let activeLyricIndex = -1;
 let currentSyncedLines: LyricsLine[] = [];
 let lyricsSwitchTimer = 0;
 const lyricsCache = new Map<string, LyricsData | null>();
+let metadataRequestId = 0;
+const metadataCache = new Map<string, ExternalMetadata | null>();
 let visualizerActive = showVisualizer;
 let visualizerHideTimer = 0;
 let artRequestId = 0;
@@ -484,6 +513,11 @@ function updateSettingsUI(): void {
   toggleLyricsBtn.hidden = !settings.lyricsEnabled;
   lyricsStyleRow.hidden = !settings.lyricsEnabled;
   updateDropdownSelection(lyricsStyleOptions, lyricsStyleLabel, settings.lyricsStyle);
+  setToggleUI(toggleExternalMetadataBtn, settings.externalMetadata);
+  setToggleUI(toggleOverwriteMetadataBtn, settings.overwriteMetadata);
+  setToggleUI(toggleWriteMetadataBtn, settings.writeMetadataToFile);
+  overwriteMetadataRow.hidden = !settings.externalMetadata;
+  writeMetadataRow.hidden = !settings.externalMetadata;
 }
 
 function positionDropdown(dropdown: HTMLElement): void {
@@ -792,6 +826,330 @@ function loadLyricsForCurrent(): void {
   });
 }
 
+function cleanSearchQuery(raw: string): string {
+  let normalized = raw.replace(/\.[a-z0-9]{2,5}$/i, "");
+  const parts = normalized.split(/\s+-\s+/);
+  if (parts.length >= 2) {
+    const left = parts[0].trim().toLowerCase();
+    const right = parts.slice(1).join(" ").trim();
+    if (left && right.toLowerCase().startsWith(left)) {
+      normalized = right;
+    }
+  }
+  return normalized
+    .replace(/^\d+[\s._-]+/, "")
+    .replace(/[\[(][^\])]*(official|video|audio|lyrics?|hd|hq|remaster(ed)?|explicit|clean|visualizer|mv|live|feat\.?|ft\.?)[^\])]*[\])]/gi, " ")
+    .replace(/\b(feat\.?|ft\.?)\b.*/gi, " ")
+    .replace(/[_]+/g, " ")
+    .replace(/\s*-\s*/g, " ")
+    .replace(/[^\p{L}\p{N}\s'&]+/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function tokenize(text: string): string[] {
+  return text
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}\s]+/gu, " ")
+    .split(/\s+/)
+    .filter((t) => t.length > 0);
+}
+
+function scoreMatch(query: string, title: string, artist: string, candidateDur?: number, trackDur?: number): number | null {
+  const qTokens = tokenize(query);
+  if (qTokens.length === 0) return null;
+  const targetTokens = new Set(tokenize(`${title} ${artist}`));
+  const titleTokens = tokenize(title);
+  let matched = 0;
+  for (const tok of qTokens) {
+    if (targetTokens.has(tok)) matched += 1;
+  }
+  const queryRatio = matched / qTokens.length;
+  const qSet = new Set(qTokens);
+  let titleMatched = 0;
+  for (const tok of titleTokens) {
+    if (qSet.has(tok)) titleMatched += 1;
+  }
+  const titleRatio = titleTokens.length > 0 ? titleMatched / titleTokens.length : 0;
+  if (!(matched >= 1 && queryRatio >= 0.6) && !(titleRatio >= 0.8 && (qTokens.length < 2 || matched >= 2))) return null;
+  let score = queryRatio * 0.6 + titleRatio * 0.4;
+  if (trackDur && candidateDur && trackDur > 0 && candidateDur > 0) {
+    const diff = Math.abs(trackDur - candidateDur);
+    if (diff <= 4) score += 0.3;
+    else if (diff <= 10) score += 0.15;
+    else if (diff > 25) score -= 0.35;
+  }
+  return score;
+}
+
+function formatSubtitle(artist: string | null | undefined, album: string | null | undefined): string {
+  if (artist && album) return `${artist} — ${album}`;
+  return artist || album || "(no artist found)";
+}
+
+async function fetchArtworkData(url: string, fallbackUrl?: string | null): Promise<string | null> {
+  const tryUrl = async (target: string): Promise<string | null> => {
+    try {
+      const res = await fetch(target);
+      if (!res.ok) return null;
+      const blob = await res.blob();
+      return await new Promise<string | null>((resolve) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(typeof reader.result === "string" ? reader.result : null);
+        reader.onerror = () => resolve(null);
+        reader.readAsDataURL(blob);
+      });
+    } catch {
+      return null;
+    }
+  };
+  const primary = await tryUrl(url);
+  if (primary) return primary;
+  return (fallbackUrl && fallbackUrl !== url ? await tryUrl(fallbackUrl) : null) || url;
+}
+
+interface RawMetaMatch {
+  title: string;
+  artist: string;
+  album: string | null;
+  artworkUrl: string | null;
+  artworkFallbackUrl?: string | null;
+}
+
+function bestMetadataMatch<T>(items: T[], rank: (item: T) => { score: number; match: () => RawMetaMatch } | null): RawMetaMatch | null {
+  let best: RawMetaMatch | null = null;
+  let bestScore = -1;
+  for (const item of items) {
+    const candidate = rank(item);
+    if (candidate && candidate.score > bestScore) {
+      bestScore = candidate.score;
+      best = candidate.match();
+    }
+  }
+  return bestScore >= 0.45 ? best : null;
+}
+
+async function searchItunes(term: string, durationSec?: number): Promise<RawMetaMatch | null> {
+  try {
+    const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(term)}&media=music&entity=song&limit=10`);
+    if (!res.ok) return null;
+    const data = (await res.json()) as {
+      results?: { trackName?: string; artistName?: string; collectionName?: string; artworkUrl100?: string; trackTimeMillis?: number; trackCount?: number }[];
+    };
+    const results = data.results;
+    if (!Array.isArray(results)) return null;
+    return bestMetadataMatch(results, (item) => {
+      const title = item.trackName?.trim();
+      const artist = item.artistName?.trim();
+      if (!title || !artist) return null;
+      const dur = item.trackTimeMillis ? item.trackTimeMillis / 1000 : undefined;
+      let score = scoreMatch(term, title, artist, dur, durationSec);
+      if (score === null) return null;
+      const colName = item.collectionName?.trim() || "";
+      const isSingleOrEp = /-\s*(single|ep)\b/i.test(colName) || (item.trackCount !== undefined && item.trackCount <= 3);
+      if (isSingleOrEp) score -= 0.2;
+      else if (item.trackCount !== undefined && item.trackCount >= 5) score += 0.15;
+      return {
+        score,
+        match: () => ({
+          title,
+          artist,
+          album: colName || null,
+          artworkUrl: item.artworkUrl100 ? item.artworkUrl100.replace(/100x100bb/i, "600x600bb") : null,
+          artworkFallbackUrl: item.artworkUrl100 ?? null,
+        }),
+      };
+    });
+  } catch {
+    return null;
+  }
+}
+
+let jsonpSeq = 0;
+
+function fetchJsonp<T>(url: string): Promise<T | null> {
+  return new Promise((resolve) => {
+    const cbName = `__klightJsonp_${++jsonpSeq}`;
+    const script = document.createElement("script");
+    const win = window as unknown as Record<string, unknown>;
+    let done = false;
+    const finish = (value: T | null): void => {
+      if (done) return;
+      done = true;
+      window.clearTimeout(timer);
+      script.remove();
+      delete win[cbName];
+      resolve(value);
+    };
+    const timer = window.setTimeout(() => finish(null), 8000);
+    win[cbName] = (data: T) => finish(data);
+    script.onerror = () => finish(null);
+    script.src = `${url}&output=jsonp&callback=${cbName}`;
+    document.head.append(script);
+  });
+}
+
+async function searchDeezer(term: string, durationSec?: number): Promise<RawMetaMatch | null> {
+  const data = await fetchJsonp<{
+    data?: {
+      title?: string;
+      duration?: number;
+      artist?: { name?: string };
+      album?: { title?: string; cover_xl?: string; cover_big?: string; cover_medium?: string };
+    }[];
+  }>(`https://api.deezer.com/search?q=${encodeURIComponent(term)}&limit=10`);
+  if (!Array.isArray(data?.data)) return null;
+  return bestMetadataMatch(data.data, (item) => {
+    const title = item.title?.trim();
+    const artist = item.artist?.name?.trim();
+    if (!title || !artist) return null;
+    let score = scoreMatch(term, title, artist, item.duration, durationSec);
+    if (score === null) return null;
+    const album = item.album?.title?.trim() || null;
+    if (album) {
+      if (/-\s*(single|ep)\b/i.test(album)) score -= 0.2;
+      else if (album.toLowerCase() !== title.toLowerCase()) score += 0.15;
+    }
+    return {
+      score,
+      match: () => ({
+        title,
+        artist,
+        album,
+        artworkUrl: item.album?.cover_xl || item.album?.cover_big || null,
+        artworkFallbackUrl: item.album?.cover_big || item.album?.cover_medium || null,
+      }),
+    };
+  });
+}
+
+async function searchItunesArtwork(artist: string, title: string, album: string | null, durationSec?: number): Promise<RawMetaMatch | null> {
+  const byTrack = await searchItunes(cleanSearchQuery(`${artist} ${title}`), durationSec);
+  if (byTrack?.artworkUrl) return byTrack;
+  if (!album) return byTrack;
+  try {
+    const albumTerm = cleanSearchQuery(`${artist} ${album}`);
+    const res = await fetch(`https://itunes.apple.com/search?term=${encodeURIComponent(albumTerm)}&media=music&entity=album&limit=5`);
+    if (!res.ok) return byTrack;
+    const data = (await res.json()) as {
+      results?: { collectionName?: string; artistName?: string; artworkUrl100?: string }[];
+    };
+    const results = data.results;
+    if (!Array.isArray(results)) return byTrack;
+    for (const item of results) {
+      const colName = item.collectionName?.trim();
+      const artName = item.artistName?.trim();
+      if (!colName || !artName || !item.artworkUrl100) continue;
+      if (scoreMatch(albumTerm, colName, artName) === null) continue;
+      return {
+        title,
+        artist,
+        album,
+        artworkUrl: item.artworkUrl100.replace(/100x100bb/i, "600x600bb"),
+        artworkFallbackUrl: item.artworkUrl100,
+      };
+    }
+  } catch {}
+  return byTrack;
+}
+
+async function fetchExternalMetadata(track: Track): Promise<ExternalMetadata | null> {
+  if (metadataCache.has(track.path)) return metadataCache.get(track.path)!;
+  const query = track.artist ? cleanSearchQuery(`${track.artist} - ${track.title}`) : cleanSearchQuery(track.title);
+  if (query.length < 2) {
+    metadataCache.set(track.path, null);
+    return null;
+  }
+  const durationSec = Number.isFinite(activeAudio.duration) && activeAudio.duration > 0 ? activeAudio.duration : undefined;
+  let match = (await searchItunes(query, durationSec)) ?? (await searchDeezer(query, durationSec));
+  if (!match && track.artist) {
+    const titleQuery = cleanSearchQuery(track.title);
+    if (titleQuery.length >= 2 && titleQuery !== query) {
+      match = (await searchItunes(titleQuery, durationSec)) ?? (await searchDeezer(titleQuery, durationSec));
+    }
+  }
+  if (!match) {
+    try {
+      const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(query)}`);
+      if (res.ok) {
+        const items = (await res.json()) as { trackName?: string; artistName?: string; albumName?: string; duration?: number }[];
+        if (Array.isArray(items)) {
+          const bestLrc = bestMetadataMatch(items, (item) => {
+            const title = item.trackName?.trim();
+            const artist = item.artistName?.trim();
+            if (!title || !artist) return null;
+            const score = scoreMatch(query, title, artist, item.duration, durationSec);
+            if (score === null) return null;
+            return { score, match: () => ({ title, artist, album: item.albumName?.trim() || null, artworkUrl: null }) };
+          });
+          if (bestLrc) {
+            const itunesMatch = await searchItunesArtwork(bestLrc.artist, bestLrc.title, bestLrc.album, durationSec);
+            match = itunesMatch?.artworkUrl
+              ? itunesMatch
+              : (await searchDeezer(cleanSearchQuery(`${bestLrc.artist} ${bestLrc.title}`), durationSec)) ?? itunesMatch ?? bestLrc;
+          }
+        }
+      }
+    } catch {}
+  }
+  if (!match) {
+    metadataCache.set(track.path, null);
+    return null;
+  }
+  const artworkData = match.artworkUrl ? await fetchArtworkData(match.artworkUrl, match.artworkFallbackUrl) : null;
+  const result: ExternalMetadata = {
+    title: match.title,
+    artist: match.artist,
+    album: match.album,
+    artworkData,
+  };
+  metadataCache.set(track.path, result);
+  return result;
+}
+
+async function fetchExternalMetadataForCurrent(): Promise<void> {
+  if (!settings.externalMetadata || currentIndex < 0 || currentIndex >= tracks.length) return;
+  const track = tracks[currentIndex];
+  const reqId = ++metadataRequestId;
+  const isCurrent = () => reqId === metadataRequestId && settings.externalMetadata && tracks[currentIndex]?.path === track.path;
+  const existingArt = await getTrackArt(track.path);
+  if (!isCurrent() || (!settings.overwriteMetadata && track.artist && existingArt)) return;
+  const meta = await fetchExternalMetadata(track);
+  if (!meta || !isCurrent()) return;
+
+  const nextTitle = settings.overwriteMetadata || !track.artist ? meta.title : track.title;
+  const nextArtist = settings.overwriteMetadata || !track.artist ? meta.artist : track.artist;
+  const nextAlbum = settings.overwriteMetadata || !track.album ? meta.album : track.album;
+
+  const textChanged = nextTitle !== track.title || nextArtist !== track.artist || nextAlbum !== track.album;
+  const artChanged = Boolean(meta.artworkData && (settings.overwriteMetadata || !existingArt));
+  if (textChanged) {
+    track.title = nextTitle;
+    track.artist = nextArtist;
+    track.album = nextAlbum;
+    track.subtitle = formatSubtitle(track.artist, track.album);
+  }
+  if (artChanged) artCache.set(track.path, meta.artworkData);
+  if (textChanged) setTrackMeta(track.title, track.subtitle);
+  if (artChanged) applyArtTransition(meta.artworkData);
+  if (textChanged || artChanged) renderQueue();
+  if (textChanged && settings.lyricsEnabled && showLyrics) {
+    lyricsCache.delete(track.path);
+    loadLyricsForCurrent();
+  }
+  if (settings.writeMetadataToFile && (textChanged || artChanged)) {
+    const artwork = artChanged && meta.artworkData ? /^data:([^;]+);base64,(.+)$/.exec(meta.artworkData) : null;
+    invoke("write_track_metadata", {
+      path: track.path,
+      title: textChanged ? track.title : null,
+      artist: textChanged ? track.artist : null,
+      album: textChanged ? track.album : null,
+      artworkBase64: artwork?.[2] ?? null,
+      artworkMime: artwork?.[1] ?? null,
+    }).catch(() => {});
+  }
+}
+
 function isAnimationPaused(): boolean {
   return settings.pauseWhenHidden && isDocHidden;
 }
@@ -985,6 +1343,7 @@ function extractAccentColor(src: string): Promise<[number, number, number] | nul
   if (accentCache.has(src)) return Promise.resolve(accentCache.get(src)!);
   return new Promise((resolve) => {
     const img = new Image();
+    img.crossOrigin = "anonymous";
     img.onload = () => {
       const size = 32;
       const canvas = document.createElement("canvas");
@@ -1124,6 +1483,7 @@ function updateCurrentTrackUI(duration = "0:00"): void {
   setTrackMeta(track.title, track.subtitle);
   fetchTrackArt(track.path);
   loadLyricsForCurrent();
+  void fetchExternalMetadataForCurrent();
 }
 
 function loadTrack(index: number, autoPlay: boolean): void {
@@ -1695,26 +2055,18 @@ winCloseBtn.addEventListener("click", () => void appWindow.close());
 navHomeBtn.addEventListener("click", () => setPage("home"));
 navSettingsBtn.addEventListener("click", () => setPage("settings"));
 
-toggleGaplessBtn.addEventListener("click", () => {
-  settings.gaplessPlayback = !settings.gaplessPlayback;
-  saveSettings();
-  updateSettingsUI();
-  preloadNextTrack();
-});
+function bindSettingToggle(btn: HTMLButtonElement, key: Exclude<keyof Settings, "visualizerStyle" | "lyricsStyle">, onChange?: () => void): void {
+  btn.addEventListener("click", () => {
+    settings[key] = !settings[key];
+    saveSettings();
+    updateSettingsUI();
+    onChange?.();
+  });
+}
 
-togglePauseHiddenBtn.addEventListener("click", () => {
-  settings.pauseWhenHidden = !settings.pauseWhenHidden;
-  saveSettings();
-  updateSettingsUI();
-  syncAnimationPause();
-});
-
-toggleDynamicAccentBtn.addEventListener("click", () => {
-  settings.dynamicAccent = !settings.dynamicAccent;
-  saveSettings();
-  updateSettingsUI();
-  updateAccentColor(currentArtData);
-});
+bindSettingToggle(toggleGaplessBtn, "gaplessPlayback", preloadNextTrack);
+bindSettingToggle(togglePauseHiddenBtn, "pauseWhenHidden", syncAnimationPause);
+bindSettingToggle(toggleDynamicAccentBtn, "dynamicAccent", () => updateAccentColor(currentArtData));
 
 toggleLyricsEnabledBtn.addEventListener("click", () => {
   settings.lyricsEnabled = !settings.lyricsEnabled;
@@ -1733,6 +2085,24 @@ toggleLyricsEnabledBtn.addEventListener("click", () => {
     requestAnimationFrame(() => positionDropdown(lyricsStyleDropdown));
   }
 });
+
+bindSettingToggle(toggleExternalMetadataBtn, "externalMetadata", () => {
+  if (!settings.externalMetadata) {
+    metadataRequestId += 1;
+    metadataCache.clear();
+  } else {
+    void fetchExternalMetadataForCurrent();
+  }
+});
+
+bindSettingToggle(toggleOverwriteMetadataBtn, "overwriteMetadata", () => {
+  metadataCache.clear();
+  if (settings.externalMetadata) {
+    void fetchExternalMetadataForCurrent();
+  }
+});
+
+bindSettingToggle(toggleWriteMetadataBtn, "writeMetadataToFile");
 
 function triggerStyleCycleAnim(btn: HTMLButtonElement): void {
   btn.classList.remove("style-cycling");
