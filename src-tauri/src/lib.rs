@@ -11,6 +11,8 @@ struct TrackInfo {
     path: String,
     title: String,
     subtitle: String,
+    artist: Option<String>,
+    album: Option<String>,
 }
 
 fn is_audio_file(path: &Path) -> bool {
@@ -18,52 +20,45 @@ fn is_audio_file(path: &Path) -> bool {
         && path
             .extension()
             .and_then(|ext| ext.to_str())
-            .map(|ext| AUDIO_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
-            .unwrap_or(false)
+            .is_some_and(|ext| AUDIO_EXTENSIONS.contains(&ext.to_ascii_lowercase().as_str()))
+}
+
+fn clean_tag(value: Option<std::borrow::Cow<'_, str>>) -> Option<String> {
+    value
+        .map(|s| s.trim().to_string())
+        .filter(|s| !s.is_empty())
 }
 
 fn track_from_path(path: &Path) -> TrackInfo {
-    let fallback_title = path
-        .file_stem()
-        .and_then(|s| s.to_str())
-        .unwrap_or("Unknown")
-        .to_string();
-
-    let fallback_subtitle = "(no artist found)".to_string();
-
-    let (title, subtitle) = lofty::read_from_path(path)
+    let (title, artist, album) = lofty::read_from_path(path)
         .ok()
         .and_then(|tagged| {
             let tag = tagged.primary_tag().or_else(|| tagged.first_tag())?;
-            let meta_title = tag
-                .title()
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty());
-            let meta_artist = tag
-                .artist()
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty());
-            let meta_album = tag
-                .album()
-                .map(|s| s.trim().to_string())
-                .filter(|s| !s.is_empty());
-            let meta_sub = match (meta_artist, meta_album) {
-                (Some(a), Some(b)) => Some(format!("{} — {}", a, b)),
-                (Some(a), None) => Some(a),
-                (None, Some(b)) => Some(b),
-                (None, None) => None,
-            };
             Some((
-                meta_title.unwrap_or_else(|| fallback_title.clone()),
-                meta_sub.unwrap_or_else(|| fallback_subtitle.clone()),
+                clean_tag(tag.title()),
+                clean_tag(tag.artist()),
+                clean_tag(tag.album()),
             ))
         })
-        .unwrap_or((fallback_title, fallback_subtitle));
+        .unwrap_or_default();
+    let title = title.unwrap_or_else(|| {
+        path.file_stem()
+            .and_then(|s| s.to_str())
+            .unwrap_or("Unknown")
+            .to_string()
+    });
+    let subtitle = match (artist.as_deref(), album.as_deref()) {
+        (Some(a), Some(b)) => format!("{} — {}", a, b),
+        (Some(a), None) | (None, Some(a)) => a.to_string(),
+        (None, None) => "(no artist found)".to_string(),
+    };
 
     TrackInfo {
         path: path.to_string_lossy().into_owned(),
         title,
         subtitle,
+        artist,
+        album,
     }
 }
 
@@ -110,8 +105,8 @@ fn base64_encode(input: &[u8]) -> String {
     let mut out = String::with_capacity((input.len() + 2) / 3 * 4);
     for chunk in input.chunks(3) {
         let b0 = chunk[0] as u32;
-        let b1 = if chunk.len() > 1 { chunk[1] as u32 } else { 0 };
-        let b2 = if chunk.len() > 2 { chunk[2] as u32 } else { 0 };
+        let b1 = chunk.get(1).copied().unwrap_or_default() as u32;
+        let b2 = chunk.get(2).copied().unwrap_or_default() as u32;
         let n = (b0 << 16) | (b1 << 8) | b2;
         out.push(TABLE[((n >> 18) & 0x3f) as usize] as char);
         out.push(TABLE[((n >> 12) & 0x3f) as usize] as char);
@@ -135,7 +130,11 @@ fn get_track_art(path: String) -> Option<String> {
     let tag = tagged.primary_tag().or_else(|| tagged.first_tag())?;
     let pic = tag.pictures().first()?;
     let mime = pic.mime_type().map(|m| m.as_str()).unwrap_or("image/jpeg");
-    Some(format!("data:{};base64,{}", mime, base64_encode(pic.data())))
+    Some(format!(
+        "data:{};base64,{}",
+        mime,
+        base64_encode(pic.data())
+    ))
 }
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
