@@ -103,6 +103,9 @@ input:focus-visible {
 }
 
 .brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
   font-family: "Cascadia Mono", "Consolas", "Courier New", monospace;
   font-size: 13px;
   font-weight: 600;
@@ -110,6 +113,13 @@ input:focus-visible {
   text-transform: lowercase;
   color: var(--text);
   line-height: 1;
+}
+
+.brand-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
 }
 
 .window-controls {
@@ -630,7 +640,7 @@ input:focus-visible {
   opacity: 0.34;
 }
 
-.visual-card.show-lyrics.lyrics-carousel.style-behind .vis-half-right {
+.visual-card.show-lyrics.style-behind .vis-half-right {
   left: 230px;
   gap: 2px;
 }
@@ -872,6 +882,10 @@ input:focus-visible {
   transform: scaleY(1);
 }
 
+.visual-card.lyrics-card.style-behind .visualizer-stage {
+  opacity: 0;
+}
+
 .visual-card.style-behind .visualizer-dom {
   position: relative;
   justify-content: space-between;
@@ -941,12 +955,12 @@ input:focus-visible {
   transition: flex-grow 360ms var(--ease-out), max-width 360ms var(--ease-out), opacity 140ms ease, background 300ms ease;
 }
 
-.visual-card.show-lyrics.lyrics-carousel.style-behind .vis-bar.vis-extra {
+.visual-card.show-lyrics.style-behind .vis-bar.vis-extra {
   flex: 1 1 0;
   max-width: 5px;
 }
 
-.visual-card.show-lyrics.lyrics-carousel.style-behind .vis-half-left {
+.visual-card.show-lyrics.style-behind .vis-half-left {
   animation: leftWaveExit 360ms cubic-bezier(0.45, 0, 0.85, 0.4) forwards;
 }
 
@@ -965,7 +979,7 @@ input:focus-visible {
   }
 }
 
-.visual-card.show-lyrics.lyrics-carousel.style-behind .vis-half-right .vis-bar {
+.visual-card.show-lyrics.style-behind .vis-half-right .vis-bar {
   min-width: 2px;
   max-width: 5px;
 }
@@ -1669,7 +1683,7 @@ input:focus-visible {
     right: -13px;
   }
 
-  .visual-card.show-lyrics.lyrics-carousel.style-behind .vis-half-right {
+  .visual-card.show-lyrics.style-behind .vis-half-right {
     left: 227px;
   }
 

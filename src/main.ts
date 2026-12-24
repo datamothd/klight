@@ -140,7 +140,10 @@ app.innerHTML = `
   <div class="shell" id="shell">
     <header class="titlebar" data-tauri-drag-region>
       <div class="titlebar-left" data-tauri-drag-region>
-        <div class="brand" data-tauri-drag-region>klight</div>
+        <div class="brand" data-tauri-drag-region>
+          <span class="brand-icon" data-tauri-drag-region>${ICONS.wave}</span>
+          <span data-tauri-drag-region>klight</span>
+        </div>
         <span class="titlebar-divider" aria-hidden="true"></span>
         <nav class="titlebar-nav" aria-label="navigation">
           <span class="nav-pill" id="navPill" aria-hidden="true"></span>
@@ -526,12 +529,12 @@ queueDropIndicator.className = "queue-drop-indicator";
 queueDropIndicator.hidden = true;
 
 function isCarouselWaveActive(): boolean {
-  return isCarouselActive() && settings.visualizerStyle === "behind";
+  return showLyrics && settings.visualizerStyle === "behind";
 }
 
 function updateVisualizerLoop(): void {
   window.clearTimeout(visualizerHideTimer);
-  if (showVisualizer) {
+  if (showVisualizer && !(showLyrics && !hasCarouselLyrics())) {
     visualizerActive = true;
     ensureAnimLoop();
   } else {
@@ -1746,13 +1749,13 @@ function setVisualizerStyle(style: VisualizerStyle): void {
 }
 
 function setLyricsStyle(style: LyricsStyle): void {
-  settings.lyricsStyle = style;
-  saveSettings();
-  updateSettingsUI();
   if (showLyrics && currentSyncedLines.length > 0) {
     window.clearTimeout(lyricsSwitchTimer);
     lyricsScroll.classList.add("lyrics-switching");
     lyricsSwitchTimer = window.setTimeout(() => {
+      settings.lyricsStyle = style;
+      saveSettings();
+      updateSettingsUI();
       syncLyricsUI();
       if (isCarouselActive()) {
         refreshCarouselOffsets();
@@ -1768,6 +1771,9 @@ function setLyricsStyle(style: LyricsStyle): void {
       lyricsScroll.classList.remove("lyrics-switching");
     }, 140);
   } else {
+    settings.lyricsStyle = style;
+    saveSettings();
+    updateSettingsUI();
     syncLyricsUI();
   }
 }
@@ -1790,6 +1796,7 @@ toggleVisualBtn.addEventListener("click", () => {
 });
 toggleVisualBtn.addEventListener("contextmenu", (ev) => {
   ev.preventDefault();
+  if (toggleVisualBtn.classList.contains("style-cycling") || !showVisualizer) return;
   if (showLyrics && settings.visualizerStyle === "behind") {
     lyricsBeforeCardWave = true;
     showLyrics = false;
@@ -1811,16 +1818,28 @@ toggleLyricsBtn.addEventListener("click", () => {
   lyricsBeforeCardWave = false;
   showLyrics = !showLyrics;
   if (showLyrics && settings.visualizerStyle === "card") {
-    showVisualizer = false;
+    if (showVisualizer && settings.lyricsStyle === "carousel") {
+      setVisualizerStyle("behind");
+    } else {
+      showVisualizer = false;
+      syncVisualizerUI();
+    }
+  } else {
+    syncVisualizerUI();
   }
-  syncVisualizerUI();
   if (showLyrics) {
     loadLyricsForCurrent();
   }
 });
 toggleLyricsBtn.addEventListener("contextmenu", (ev) => {
   ev.preventDefault();
-  if (!settings.lyricsEnabled) return;
+  if (
+    !settings.lyricsEnabled ||
+    !showLyrics ||
+    currentSyncedLines.length === 0 ||
+    toggleLyricsBtn.classList.contains("style-cycling") ||
+    lyricsScroll.classList.contains("lyrics-switching")
+  ) return;
   setLyricsStyle(settings.lyricsStyle === "carousel" ? "card" : "carousel");
   triggerStyleCycleAnim(toggleLyricsBtn);
 });
