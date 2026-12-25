@@ -1068,37 +1068,6 @@ input:focus-visible {
   will-change: transform, opacity;
 }
 
-.marquee.is-scrolling .marquee-inner {
-  animation: marqueeScroll var(--marquee-duration, 8s) linear infinite;
-}
-
-@keyframes marqueeScroll {
-  0%,
-  16% {
-    transform: translateX(0);
-    opacity: 1;
-  }
-  78%,
-  90% {
-    transform: translateX(var(--marquee-distance, 0px));
-    opacity: 1;
-  }
-  93% {
-    transform: translateX(var(--marquee-distance, 0px));
-    opacity: 0;
-  }
-  94%,
-  96% {
-    transform: translateX(0);
-    opacity: 0;
-  }
-  99%,
-  100% {
-    transform: translateX(0);
-    opacity: 1;
-  }
-}
-
 .track-title,
 .track-subtitle {
   transition: opacity 220ms ease, transform 220ms ease;

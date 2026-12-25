@@ -87,7 +87,7 @@ const DEFAULT_SETTINGS: Settings = {
   gaplessPlayback: true,
   pauseWhenHidden: true,
   visualizerStyle: "behind",
-  dynamicAccent: false,
+  dynamicAccent: true,
   lyricsEnabled: true,
   lyricsStyle: "carousel",
   externalMetadata: false,
@@ -106,7 +106,7 @@ function loadSettings(): Settings {
       gaplessPlayback: parsed.gaplessPlayback !== false,
       pauseWhenHidden: parsed.pauseWhenHidden !== false,
       visualizerStyle: parsed.visualizerStyle === "card" ? "card" : "behind",
-      dynamicAccent: parsed.dynamicAccent === true,
+      dynamicAccent: parsed.dynamicAccent !== false,
       lyricsEnabled: parsed.lyricsEnabled !== false,
       lyricsStyle: parsed.lyricsStyle === "card" ? "card" : "carousel",
       externalMetadata: parsed.externalMetadata === true,
@@ -432,6 +432,15 @@ let lyricsSwitchTimer = 0;
 const lyricsCache = new Map<string, LyricsData | null>();
 let metadataRequestId = 0;
 const metadataCache = new Map<string, ExternalMetadata | null>();
+interface PendingMetadataWrite {
+  path: string;
+  title: string | null;
+  artist: string | null;
+  album: string | null;
+  artworkBase64: string | null;
+  artworkMime: string | null;
+}
+const pendingMetadataWrites = new Map<string, PendingMetadataWrite>();
 let visualizerActive = showVisualizer;
 let visualizerHideTimer = 0;
 let artRequestId = 0;
@@ -624,6 +633,13 @@ function parseLrc(lrc: string): LyricsLine[] {
     }
   }
   lines.sort((a, b) => a.time - b.time);
+  if (lines.length > 0 && lines[0].time >= 2) {
+    if (lines[0].text) {
+      lines.unshift({ time: 0, text: "" });
+    } else {
+      lines[0].time = 0;
+    }
+  }
   return lines;
 }
 
@@ -1113,9 +1129,16 @@ async function fetchExternalMetadata(track: Track): Promise<ExternalMetadata | n
   return result;
 }
 
-function setMetadataFetching(fetching: boolean): void {
-  trackMeta.classList.toggle("fetching-meta", fetching);
-  artStage.classList.toggle("fetching-meta", fetching);
+function setMetadataFetching(metaFetching: boolean, artFetching = metaFetching): void {
+  trackMeta.classList.toggle("fetching-meta", metaFetching);
+  artStage.classList.toggle("fetching-meta", artFetching);
+}
+
+function flushPendingMetadataWrite(path: string): void {
+  const pending = pendingMetadataWrites.get(path);
+  if (!pending) return;
+  pendingMetadataWrites.delete(path);
+  invoke("write_track_metadata", { ...pending }).catch(() => {});
 }
 
 async function fetchExternalMetadataForCurrent(): Promise<void> {
@@ -1123,13 +1146,15 @@ async function fetchExternalMetadataForCurrent(): Promise<void> {
   const track = tracks[currentIndex];
   const reqId = ++metadataRequestId;
   const isCurrent = () => reqId === metadataRequestId && settings.externalMetadata && tracks[currentIndex]?.path === track.path;
-  const mightFetch = !metadataCache.has(track.path) && (settings.overwriteMetadata || !track.artist || !artCache.get(track.path));
-  if (mightFetch) setMetadataFetching(true);
+  const uncached = !metadataCache.has(track.path);
+  const metaFetching = uncached && (settings.overwriteMetadata || (!track.artist && !track.album));
+  const artFetching = uncached && (settings.overwriteMetadata || !artCache.get(track.path));
+  if (metaFetching || artFetching) setMetadataFetching(metaFetching, artFetching);
   let existingArt: string | null = null;
   let meta: ExternalMetadata | null = null;
   try {
     existingArt = await getTrackArt(track.path);
-    if (!isCurrent() || (!settings.overwriteMetadata && track.artist && existingArt)) return;
+    if (!isCurrent() || (!settings.overwriteMetadata && track.artist && track.album && existingArt)) return;
     meta = await fetchExternalMetadata(track);
   } finally {
     if (reqId === metadataRequestId) setMetadataFetching(false);
@@ -1138,7 +1163,7 @@ async function fetchExternalMetadataForCurrent(): Promise<void> {
 
   const nextTitle = settings.overwriteMetadata || !track.artist ? meta.title : track.title;
   const nextArtist = settings.overwriteMetadata || !track.artist ? meta.artist : track.artist;
-  const nextAlbum = settings.overwriteMetadata || !track.album ? meta.album : track.album;
+  const nextAlbum = settings.overwriteMetadata || !track.album ? (meta.album ?? track.album ?? null) : track.album;
 
   const textChanged = nextTitle !== track.title || nextArtist !== track.artist || nextAlbum !== track.album;
   const artChanged = Boolean(meta.artworkData && (settings.overwriteMetadata || !existingArt));
@@ -1158,14 +1183,14 @@ async function fetchExternalMetadataForCurrent(): Promise<void> {
   }
   if (settings.writeMetadataToFile && (textChanged || artChanged)) {
     const artwork = artChanged && meta.artworkData ? /^data:([^;]+);base64,(.+)$/.exec(meta.artworkData) : null;
-    invoke("write_track_metadata", {
+    pendingMetadataWrites.set(track.path, {
       path: track.path,
       title: textChanged ? track.title : null,
-      artist: textChanged ? track.artist : null,
-      album: textChanged ? track.album : null,
+      artist: textChanged ? track.artist ?? null : null,
+      album: textChanged ? track.album ?? null : null,
       artworkBase64: artwork?.[2] ?? null,
       artworkMime: artwork?.[1] ?? null,
-    }).catch(() => {});
+    });
   }
 }
 
@@ -1181,8 +1206,10 @@ function syncAnimationPause(): void {
       cancelAnimationFrame(animFrameId);
       animFrameId = null;
     }
+    for (const anim of marqueeAnims.values()) anim.pause();
   } else {
     ensureAnimLoop();
+    for (const anim of marqueeAnims.values()) anim.play();
   }
 }
 
@@ -1207,19 +1234,42 @@ function setPage(page: PageId): void {
   }
 }
 
+const marqueeAnims = new Map<HTMLElement, Animation>();
+
 function updateMarquee(container: HTMLElement, inner: HTMLElement): void {
+  marqueeAnims.get(inner)?.cancel();
+  marqueeAnims.delete(inner);
   container.classList.remove("is-scrolling");
-  container.style.removeProperty("--marquee-distance");
-  container.style.removeProperty("--marquee-duration");
   void inner.offsetWidth;
   const overflow = Math.ceil(
     inner.getBoundingClientRect().width - container.getBoundingClientRect().width
   );
   if (overflow > 0) {
-    const duration = Math.max(6, overflow / 28 + 3.2);
-    container.style.setProperty("--marquee-distance", `-${overflow}px`);
-    container.style.setProperty("--marquee-duration", `${duration.toFixed(2)}s`);
+    const startPause = 1.3;
+    const scrollTime = overflow / 26;
+    const endPause = 3;
+    const fadeTime = 0.26;
+    const total = startPause + scrollTime + endPause + fadeTime * 2;
+    const oStart = startPause / total;
+    const oEnd = (startPause + scrollTime) / total;
+    const oFadeOutStart = (startPause + scrollTime + endPause) / total;
+    const oFadeOutEnd = (startPause + scrollTime + endPause + fadeTime) / total;
+    const oReset = Math.min(1, oFadeOutEnd + 0.0001);
+    const anim = inner.animate(
+      [
+        { offset: 0, transform: "translateX(0px)", opacity: 1 },
+        { offset: oStart, transform: "translateX(0px)", opacity: 1 },
+        { offset: oEnd, transform: `translateX(-${overflow}px)`, opacity: 1 },
+        { offset: oFadeOutStart, transform: `translateX(-${overflow}px)`, opacity: 1 },
+        { offset: oFadeOutEnd, transform: `translateX(-${overflow}px)`, opacity: 0 },
+        { offset: oReset, transform: "translateX(0px)", opacity: 0 },
+        { offset: 1, transform: "translateX(0px)", opacity: 1 },
+      ],
+      { duration: total * 1000, iterations: Infinity, easing: "linear" }
+    );
     container.classList.add("is-scrolling");
+    marqueeAnims.set(inner, anim);
+    if (isAnimationPaused()) anim.pause();
   }
 }
 
@@ -1572,6 +1622,8 @@ function performGaplessSwap(): boolean {
   newAudio.play().catch(() => updatePlayState(false));
   oldAudio.pause();
   oldAudio.currentTime = 0;
+  oldAudio.removeAttribute("src");
+  oldAudio.load();
   activeAudio = newAudio;
   standbyAudio = oldAudio;
   preloadedPath = null;
@@ -1581,6 +1633,7 @@ function performGaplessSwap(): boolean {
   tracks.splice(currentIndex, 1);
   currentIndex = nextIdx > currentIndex ? nextIdx - 1 : nextIdx;
 
+  flushPendingMetadataWrite(finished.path);
   updateCurrentTrackUI(formatTime(activeAudio.duration));
   updatePlayState(true);
   renderQueue();
@@ -1630,9 +1683,11 @@ function playNext(fromEnded = false): void {
   if (tracks.length === 0) return;
   if (tracks.length === 1 && currentIndex === 0) {
     if (repeatMode === "off") {
-      archiveTrack(tracks[0]);
+      const finished = tracks[0];
+      archiveTrack(finished);
       tracks.splice(0, 1);
       resetEmptyPlayer();
+      if (fromEnded) flushPendingMetadataWrite(finished.path);
       renderQueue();
       return;
     }
@@ -1645,15 +1700,19 @@ function playNext(fromEnded = false): void {
   }
   const idx = pickNextCandidate(fromEnded);
   if (idx === -1) {
-    if (currentIndex >= 0 && currentIndex < tracks.length) {
-      archiveTrack(tracks[currentIndex]);
+    const finished = currentIndex >= 0 && currentIndex < tracks.length ? tracks[currentIndex] : null;
+    if (finished) {
+      archiveTrack(finished);
       tracks.splice(currentIndex, 1);
     }
     resetEmptyPlayer();
+    if (fromEnded && finished) flushPendingMetadataWrite(finished.path);
     renderQueue();
     return;
   }
+  const finished = fromEnded && currentIndex >= 0 && currentIndex < tracks.length ? tracks[currentIndex] : null;
   advanceToTrack(idx);
+  if (finished) flushPendingMetadataWrite(finished.path);
 }
 
 function playPrev(): void {
