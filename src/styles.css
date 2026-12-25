@@ -651,7 +651,7 @@ input:focus-visible {
   background: var(--surface);
   border-color: var(--border);
   overflow: hidden;
-  --frame-border-duration: 300ms;
+  --frame-border-duration: 180ms;
 }
 
 .visual-card.show-visualizer:not(.style-behind):not(.show-lyrics) .visual-frame::after,
@@ -675,7 +675,11 @@ input:focus-visible {
   background: var(--surface-elevated);
   overflow: hidden;
   z-index: 2;
-  transition: width 360ms var(--ease-out), opacity 240ms ease, transform 200ms var(--ease-out), border-color 0ms, border-radius 360ms var(--ease-out), background 240ms ease;
+  transition: width 360ms var(--ease-out), opacity 240ms ease, transform 200ms var(--ease-out), border-color var(--art-border-duration, 0ms) ease, border-radius 360ms var(--ease-out), background 240ms ease;
+}
+
+.visual-card.show-lyrics .art-stage {
+  --art-border-duration: 180ms;
 }
 
 .visual-card.lyrics-card .art-stage {
@@ -686,6 +690,7 @@ input:focus-visible {
 
 .visual-card.show-lyrics.lyrics-carousel .visual-frame {
   width: 100%;
+  --frame-border-duration: 180ms;
 }
 
 .visual-card.show-visualizer.show-lyrics.lyrics-carousel.style-behind .visualizer-stage {

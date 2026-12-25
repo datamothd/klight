@@ -39,6 +39,7 @@ interface Settings {
   visualizerStyle: VisualizerStyle;
   dynamicAccent: boolean;
   lyricsEnabled: boolean;
+  autoHideLyrics: boolean;
   lyricsStyle: LyricsStyle;
   externalMetadata: boolean;
   overwriteMetadata: boolean;
@@ -89,6 +90,7 @@ const DEFAULT_SETTINGS: Settings = {
   visualizerStyle: "behind",
   dynamicAccent: true,
   lyricsEnabled: true,
+  autoHideLyrics: true,
   lyricsStyle: "carousel",
   externalMetadata: false,
   overwriteMetadata: false,
@@ -108,6 +110,7 @@ function loadSettings(): Settings {
       visualizerStyle: parsed.visualizerStyle === "card" ? "card" : "behind",
       dynamicAccent: parsed.dynamicAccent !== false,
       lyricsEnabled: parsed.lyricsEnabled !== false,
+      autoHideLyrics: parsed.autoHideLyrics !== false,
       lyricsStyle: parsed.lyricsStyle === "card" ? "card" : "carousel",
       externalMetadata: parsed.externalMetadata === true,
       overwriteMetadata,
@@ -260,6 +263,7 @@ app.innerHTML = `
 
           ${toggleSetting("toggleLyricsEnabledBtn", "lyrics", "fetch and display lyrics from lrclib")}
           ${dropdownSetting("lyricsStyle", "lyrics style", "choose how synced lyrics are displayed", { carousel: "carousel", card: "combined pill" }, "lyricsStyleRow")}
+          ${toggleSetting("toggleAutoHideLyricsBtn", "auto-hide unavailable lyrics", "hide lyrics when unavailable and restore them on the next supported song", "autoHideLyricsRow")}
 
           <div class="settings-heading">metadata</div>
 
@@ -337,6 +341,8 @@ const visStyleTrigger = byId<HTMLButtonElement>("visStyleTrigger");
 const visStyleLabel = byId<HTMLSpanElement>("visStyleLabel");
 const visStyleOptions = Array.from(visStyleDropdown.querySelectorAll<HTMLButtonElement>(".dropdown-option"));
 const toggleLyricsEnabledBtn = byId<HTMLButtonElement>("toggleLyricsEnabledBtn");
+const autoHideLyricsRow = byId<HTMLDivElement>("autoHideLyricsRow");
+const toggleAutoHideLyricsBtn = byId<HTMLButtonElement>("toggleAutoHideLyricsBtn");
 const lyricsStyleRow = byId<HTMLDivElement>("lyricsStyleRow");
 const lyricsStyleDropdown = byId<HTMLDivElement>("lyricsStyleDropdown");
 const lyricsStyleTrigger = byId<HTMLButtonElement>("lyricsStyleTrigger");
@@ -424,6 +430,7 @@ let isLyricsStyleMenuOpen = false;
 let lastRenderedPaths = new Set<string>();
 let showVisualizer = settings.visualizerStyle === "behind";
 let showLyrics = false;
+let lyricsAutoHidden = false;
 let lyricsBeforeCardWave = false;
 let lyricsRequestId = 0;
 let activeLyricIndex = -1;
@@ -528,9 +535,11 @@ function updateSettingsUI(): void {
   setToggleUI(togglePauseHiddenBtn, settings.pauseWhenHidden);
   setToggleUI(toggleDynamicAccentBtn, settings.dynamicAccent);
   setToggleUI(toggleLyricsEnabledBtn, settings.lyricsEnabled);
+  setToggleUI(toggleAutoHideLyricsBtn, settings.autoHideLyrics);
   updateDropdownSelection(visStyleOptions, visStyleLabel, settings.visualizerStyle);
   toggleLyricsBtn.hidden = !settings.lyricsEnabled;
   lyricsStyleRow.hidden = !settings.lyricsEnabled;
+  autoHideLyricsRow.hidden = !settings.lyricsEnabled;
   updateDropdownSelection(lyricsStyleOptions, lyricsStyleLabel, settings.lyricsStyle);
   setToggleUI(toggleExternalMetadataBtn, settings.externalMetadata);
   setToggleUI(toggleOverwriteMetadataBtn, settings.overwriteMetadata);
@@ -837,19 +846,40 @@ function renderLyrics(data: LyricsData | null): void {
   }
 }
 
-function loadLyricsForCurrent(): void {
-  if (!settings.lyricsEnabled || !showLyrics) return;
+function loadLyricsForCurrent(fromTrackChange = false): void {
+  if (!settings.lyricsEnabled || (!showLyrics && !lyricsAutoHidden)) return;
   if (currentIndex < 0 || currentIndex >= tracks.length) {
-    renderLyricsStatus("no track selected");
+    if (showLyrics) renderLyricsStatus("no track selected");
     return;
   }
   const track = tracks[currentIndex];
   const reqId = ++lyricsRequestId;
-  if (!lyricsCache.has(track.path)) {
+  if (showLyrics && !lyricsCache.has(track.path)) {
     renderLyricsStatus("loading lyrics...");
   }
   fetchLyrics(track).then((data) => {
-    if (reqId !== lyricsRequestId || !showLyrics || !settings.lyricsEnabled) return;
+    if (reqId !== lyricsRequestId || (!showLyrics && !lyricsAutoHidden) || !settings.lyricsEnabled) return;
+    const hasLyrics = Boolean(data && !data.instrumental && (data.synced?.length || data.plain));
+    if (settings.autoHideLyrics && !hasLyrics && fromTrackChange) {
+      showLyrics = false;
+      lyricsAutoHidden = true;
+      activeLyricIndex = -1;
+      currentSyncedLines = [];
+      syncLyricsUI();
+      return;
+    }
+    if (hasLyrics && lyricsAutoHidden) {
+      showLyrics = true;
+      lyricsAutoHidden = false;
+      if (settings.visualizerStyle === "card" && showVisualizer) {
+        if (settings.lyricsStyle === "carousel" && data?.synced?.length) {
+          setVisualizerStyle("behind");
+        } else {
+          showVisualizer = false;
+          syncVisualizerUI();
+        }
+      }
+    }
     renderLyrics(data);
   });
 }
@@ -1177,9 +1207,9 @@ async function fetchExternalMetadataForCurrent(): Promise<void> {
   if (textChanged) setTrackMeta(track.title, track.subtitle);
   if (artChanged) applyArtTransition(meta.artworkData);
   if (textChanged || artChanged) renderQueue();
-  if (textChanged && settings.lyricsEnabled && showLyrics) {
+  if (textChanged && settings.lyricsEnabled && (showLyrics || lyricsAutoHidden)) {
     lyricsCache.delete(track.path);
-    loadLyricsForCurrent();
+    loadLyricsForCurrent(true);
   }
   if (settings.writeMetadataToFile && (textChanged || artChanged)) {
     const artwork = artChanged && meta.artworkData ? /^data:([^;]+);base64,(.+)$/.exec(meta.artworkData) : null;
@@ -1552,7 +1582,7 @@ function updateCurrentTrackUI(duration = "0:00"): void {
   durationTimeEl.textContent = duration;
   setTrackMeta(track.title, track.subtitle);
   fetchTrackArt(track.path);
-  loadLyricsForCurrent();
+  loadLyricsForCurrent(true);
   void fetchExternalMetadataForCurrent();
 }
 
@@ -1660,8 +1690,16 @@ function togglePlay(): void {
   }
 }
 
-function advanceToTrack(targetIndex: number): void {
+function advanceToTrack(targetIndex: number, clearSkipped = false): void {
   if (targetIndex < 0 || targetIndex >= tracks.length) return;
+  if (clearSkipped && targetIndex > currentIndex) {
+    const skipped = tracks.splice(0, targetIndex);
+    for (const track of skipped) {
+      archiveTrack(track);
+    }
+    loadTrack(0, true);
+    return;
+  }
   if (currentIndex >= 0 && currentIndex < tracks.length && targetIndex !== currentIndex) {
     const finished = tracks[currentIndex];
     archiveTrack(finished);
@@ -1887,7 +1925,7 @@ function renderQueue(): void {
         if (idx === currentIndex) {
           togglePlay();
         } else {
-          advanceToTrack(idx);
+          advanceToTrack(idx, true);
         }
       } else {
         const picked = recentTracks.splice(idx, 1)[0];
@@ -2146,12 +2184,16 @@ function bindSettingToggle(btn: HTMLButtonElement, key: Exclude<keyof Settings, 
 bindSettingToggle(toggleGaplessBtn, "gaplessPlayback", preloadNextTrack);
 bindSettingToggle(togglePauseHiddenBtn, "pauseWhenHidden", syncAnimationPause);
 bindSettingToggle(toggleDynamicAccentBtn, "dynamicAccent", () => updateAccentColor(currentArtData));
+bindSettingToggle(toggleAutoHideLyricsBtn, "autoHideLyrics", () => {
+  if (!settings.autoHideLyrics) lyricsAutoHidden = false;
+});
 
 toggleLyricsEnabledBtn.addEventListener("click", () => {
   settings.lyricsEnabled = !settings.lyricsEnabled;
   saveSettings();
   if (!settings.lyricsEnabled) {
     showLyrics = false;
+    lyricsAutoHidden = false;
     lyricsRequestId += 1;
     lyricsCache.clear();
     currentSyncedLines = [];
@@ -2246,10 +2288,12 @@ toggleVisualBtn.addEventListener("click", () => {
   if (lyricsBeforeCardWave || (settings.visualizerStyle === "card" && showVisualizer)) {
     lyricsBeforeCardWave = false;
     showLyrics = false;
+    lyricsAutoHidden = false;
     showVisualizer = true;
     setVisualizerStyle("behind");
   } else if (showLyrics && settings.visualizerStyle === "card") {
     showLyrics = false;
+    lyricsAutoHidden = false;
     showVisualizer = true;
     syncVisualizerUI();
   } else {
@@ -2280,6 +2324,7 @@ toggleLyricsBtn.addEventListener("click", () => {
   if (!settings.lyricsEnabled) return;
   lyricsBeforeCardWave = false;
   showLyrics = !showLyrics;
+  lyricsAutoHidden = false;
   if (showLyrics && settings.visualizerStyle === "card") {
     if (showVisualizer && settings.lyricsStyle === "carousel") {
       setVisualizerStyle("behind");
@@ -2291,7 +2336,7 @@ toggleLyricsBtn.addEventListener("click", () => {
     syncVisualizerUI();
   }
   if (showLyrics) {
-    loadLyricsForCurrent();
+    loadLyricsForCurrent(false);
   }
 });
 toggleLyricsBtn.addEventListener("contextmenu", (ev) => {
@@ -2438,6 +2483,7 @@ window.addEventListener("keydown", (ev) => {
     }
     if (showLyrics) {
       showLyrics = false;
+      lyricsAutoHidden = false;
       syncVisualizerUI();
       return;
     }
