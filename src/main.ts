@@ -42,6 +42,7 @@ interface Settings {
   lyricsStyle: LyricsStyle;
   externalMetadata: boolean;
   overwriteMetadata: boolean;
+  fillMissingMetadata: boolean;
   writeMetadataToFile: boolean;
 }
 
@@ -75,6 +76,7 @@ const ICONS = {
   artPlaceholder: svgIcon(NOTE_ICON, 48, 1.2),
   chevron: svgIcon(`<path d="m6 9 6 6 6-6"/>`),
   close: svgIcon(`<path d="M18 6 6 18"/><path d="m6 6 12 12"/>`, 13, 1.8, "none", false),
+  info: svgIcon(`<circle cx="12" cy="12" r="9"/><path d="M12 16v-4"/><path d="M12 8h.01"/>`, 13, 1.8),
   plus: svgIcon(`<path d="M12 5v14"/><path d="M5 12h14"/>`, 16),
   winMin: `<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2"><path d="M1 6h10"/></svg>`,
   winClose: `<svg width="11" height="11" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"><path d="M2 2l8 8"/><path d="M10 2l-8 8"/></svg>`,
@@ -90,6 +92,7 @@ const DEFAULT_SETTINGS: Settings = {
   lyricsStyle: "carousel",
   externalMetadata: false,
   overwriteMetadata: false,
+  fillMissingMetadata: true,
   writeMetadataToFile: false,
 };
 
@@ -98,6 +101,7 @@ function loadSettings(): Settings {
     const raw = localStorage.getItem(SETTINGS_KEY);
     if (!raw) return { ...DEFAULT_SETTINGS };
     const parsed = JSON.parse(raw) as Partial<Settings>;
+    const overwriteMetadata = parsed.overwriteMetadata === true;
     return {
       gaplessPlayback: parsed.gaplessPlayback !== false,
       pauseWhenHidden: parsed.pauseWhenHidden !== false,
@@ -106,7 +110,9 @@ function loadSettings(): Settings {
       lyricsEnabled: parsed.lyricsEnabled !== false,
       lyricsStyle: parsed.lyricsStyle === "card" ? "card" : "carousel",
       externalMetadata: parsed.externalMetadata === true,
-      overwriteMetadata: parsed.overwriteMetadata === true,
+      overwriteMetadata,
+      fillMissingMetadata:
+        parsed.fillMissingMetadata !== undefined ? parsed.fillMissingMetadata === true : !overwriteMetadata,
       writeMetadataToFile: parsed.writeMetadataToFile === true,
     };
   } catch {
@@ -122,20 +128,21 @@ function saveSettings(): void {
   } catch {}
 }
 
-function settingRow(title: string, desc: string, control: string, id = ""): string {
+function settingRow(title: string, desc: string, control: string, id = "", info = ""): string {
+  const tip = info ? `<span class="info-tip" tabindex="0">${ICONS.info}<span class="info-tip-bubble">${info}</span></span>` : "";
   return `<div class="setting-row"${id ? ` id="${id}"` : ""}>
     <div class="setting-info">
-      <div class="setting-title">${title}</div>
+      <div class="setting-title">${title}${tip}</div>
       <div class="setting-desc">${desc}</div>
     </div>
     ${control}
   </div>`;
 }
 
-function toggleSetting(id: string, title: string, desc: string, rowId = ""): string {
+function toggleSetting(id: string, title: string, desc: string, rowId = "", info = ""): string {
   return settingRow(title, desc, `<button class="toggle" id="${id}" role="switch" aria-label="${title}">
     <span class="toggle-knob"></span>
-  </button>`, rowId);
+  </button>`, rowId, info);
 }
 
 function dropdownSetting(id: string, title: string, desc: string, options: Record<string, string>, rowId = ""): string {
@@ -256,7 +263,8 @@ app.innerHTML = `
 
           <div class="settings-heading">metadata</div>
 
-          ${toggleSetting("toggleExternalMetadataBtn", "external metadata", "fetch missing song metadata and artwork online")}
+          ${toggleSetting("toggleExternalMetadataBtn", "external metadata", "fetch missing song metadata and artwork online", "", "fetched metadata can occasionally be incorrect due to small differences between music services")}
+          ${toggleSetting("toggleFillMissingBtn", "fill in the blanks", "supply missing metadata rather than replacing existing tags", "fillMissingRow")}
           ${toggleSetting("toggleOverwriteMetadataBtn", "replace existing metadata", "overwrite embedded tags with fetched metadata", "overwriteMetadataRow")}
           ${toggleSetting("toggleWriteMetadataBtn", "write metadata to file", "save fetched metadata and artwork to the audio file", "writeMetadataRow")}
         </section>
@@ -337,6 +345,8 @@ const lyricsStyleOptions = Array.from(lyricsStyleDropdown.querySelectorAll<HTMLB
 const toggleExternalMetadataBtn = byId<HTMLButtonElement>("toggleExternalMetadataBtn");
 const overwriteMetadataRow = byId<HTMLDivElement>("overwriteMetadataRow");
 const toggleOverwriteMetadataBtn = byId<HTMLButtonElement>("toggleOverwriteMetadataBtn");
+const fillMissingRow = byId<HTMLDivElement>("fillMissingRow");
+const toggleFillMissingBtn = byId<HTMLButtonElement>("toggleFillMissingBtn");
 const writeMetadataRow = byId<HTMLDivElement>("writeMetadataRow");
 const toggleWriteMetadataBtn = byId<HTMLButtonElement>("toggleWriteMetadataBtn");
 const winMinBtn = byId<HTMLButtonElement>("winMinBtn");
@@ -515,8 +525,10 @@ function updateSettingsUI(): void {
   updateDropdownSelection(lyricsStyleOptions, lyricsStyleLabel, settings.lyricsStyle);
   setToggleUI(toggleExternalMetadataBtn, settings.externalMetadata);
   setToggleUI(toggleOverwriteMetadataBtn, settings.overwriteMetadata);
+  setToggleUI(toggleFillMissingBtn, settings.fillMissingMetadata);
   setToggleUI(toggleWriteMetadataBtn, settings.writeMetadataToFile);
   overwriteMetadataRow.hidden = !settings.externalMetadata;
+  fillMissingRow.hidden = !settings.externalMetadata;
   writeMetadataRow.hidden = !settings.externalMetadata;
 }
 
@@ -1055,19 +1067,13 @@ async function searchItunesArtwork(artist: string, title: string, album: string 
 
 async function fetchExternalMetadata(track: Track): Promise<ExternalMetadata | null> {
   if (metadataCache.has(track.path)) return metadataCache.get(track.path)!;
-  const query = track.artist ? cleanSearchQuery(`${track.artist} - ${track.title}`) : cleanSearchQuery(track.title);
+  const query = track.artist ? cleanSearchQuery(`${track.artist} ${track.title}`) : cleanSearchQuery(track.title);
   if (query.length < 2) {
     metadataCache.set(track.path, null);
     return null;
   }
   const durationSec = Number.isFinite(activeAudio.duration) && activeAudio.duration > 0 ? activeAudio.duration : undefined;
   let match = (await searchItunes(query, durationSec)) ?? (await searchDeezer(query, durationSec));
-  if (!match && track.artist) {
-    const titleQuery = cleanSearchQuery(track.title);
-    if (titleQuery.length >= 2 && titleQuery !== query) {
-      match = (await searchItunes(titleQuery, durationSec)) ?? (await searchDeezer(titleQuery, durationSec));
-    }
-  }
   if (!match) {
     try {
       const res = await fetch(`https://lrclib.net/api/search?q=${encodeURIComponent(query)}`);
@@ -1107,14 +1113,27 @@ async function fetchExternalMetadata(track: Track): Promise<ExternalMetadata | n
   return result;
 }
 
+function setMetadataFetching(fetching: boolean): void {
+  trackMeta.classList.toggle("fetching-meta", fetching);
+  artStage.classList.toggle("fetching-meta", fetching);
+}
+
 async function fetchExternalMetadataForCurrent(): Promise<void> {
-  if (!settings.externalMetadata || currentIndex < 0 || currentIndex >= tracks.length) return;
+  if (!settings.externalMetadata || (!settings.overwriteMetadata && !settings.fillMissingMetadata) || currentIndex < 0 || currentIndex >= tracks.length) return;
   const track = tracks[currentIndex];
   const reqId = ++metadataRequestId;
   const isCurrent = () => reqId === metadataRequestId && settings.externalMetadata && tracks[currentIndex]?.path === track.path;
-  const existingArt = await getTrackArt(track.path);
-  if (!isCurrent() || (!settings.overwriteMetadata && track.artist && existingArt)) return;
-  const meta = await fetchExternalMetadata(track);
+  const mightFetch = !metadataCache.has(track.path) && (settings.overwriteMetadata || !track.artist || !artCache.get(track.path));
+  if (mightFetch) setMetadataFetching(true);
+  let existingArt: string | null = null;
+  let meta: ExternalMetadata | null = null;
+  try {
+    existingArt = await getTrackArt(track.path);
+    if (!isCurrent() || (!settings.overwriteMetadata && track.artist && existingArt)) return;
+    meta = await fetchExternalMetadata(track);
+  } finally {
+    if (reqId === metadataRequestId) setMetadataFetching(false);
+  }
   if (!meta || !isCurrent()) return;
 
   const nextTitle = settings.overwriteMetadata || !track.artist ? meta.title : track.title;
@@ -1470,6 +1489,7 @@ function resetEmptyPlayer(): void {
   durationTimeEl.textContent = "0:00";
   setTrackMeta("no track selected", "import a track or drop audio here");
   artRequestId += 1;
+  setMetadataFetching(false);
   applyArtTransition(null);
   loadLyricsForCurrent();
 }
@@ -2090,12 +2110,26 @@ bindSettingToggle(toggleExternalMetadataBtn, "externalMetadata", () => {
   if (!settings.externalMetadata) {
     metadataRequestId += 1;
     metadataCache.clear();
+    setMetadataFetching(false);
   } else {
     void fetchExternalMetadataForCurrent();
   }
 });
 
 bindSettingToggle(toggleOverwriteMetadataBtn, "overwriteMetadata", () => {
+  if (settings.overwriteMetadata) settings.fillMissingMetadata = false;
+  saveSettings();
+  updateSettingsUI();
+  metadataCache.clear();
+  if (settings.externalMetadata) {
+    void fetchExternalMetadataForCurrent();
+  }
+});
+
+bindSettingToggle(toggleFillMissingBtn, "fillMissingMetadata", () => {
+  if (settings.fillMissingMetadata) settings.overwriteMetadata = false;
+  saveSettings();
+  updateSettingsUI();
   metadataCache.clear();
   if (settings.externalMetadata) {
     void fetchExternalMetadataForCurrent();
