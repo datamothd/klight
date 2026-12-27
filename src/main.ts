@@ -54,8 +54,6 @@ type QueueTab = "queue" | "recent";
 type PageId = "home" | "settings";
 
 const AUDIO_EXTENSIONS = ["mp3", "wav", "flac", "ogg", "m4a", "aac", "opus", "webm"];
-const SETTINGS_KEY = "klight_settings";
-const VOLUME_KEY = "klight_volume";
 
 const svgIcon = (body: string, size = 13, stroke = 1.8, fill = "none", roundJoin = true): string =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}"${stroke ? ` stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round"${roundJoin ? ` stroke-linejoin="round"` : ""}` : ""}>${body}</svg>`;
@@ -103,41 +101,87 @@ const DEFAULT_SETTINGS: Settings = {
   writeMetadataToFile: false,
 };
 
-function loadSettings(): Settings {
-  try {
-    const raw = localStorage.getItem(SETTINGS_KEY);
-    if (!raw) return { ...DEFAULT_SETTINGS };
-    const parsed = JSON.parse(raw) as Partial<Settings>;
-    const overwriteMetadata = parsed.overwriteMetadata === true;
-    return {
-      gaplessPlayback: parsed.gaplessPlayback !== false,
-      rememberVolume: parsed.rememberVolume === true,
-      defaultVolume:
-        typeof parsed.defaultVolume === "number" && Number.isFinite(parsed.defaultVolume)
-          ? Math.min(100, Math.max(0, Math.round(parsed.defaultVolume)))
-          : 80,
-      pauseWhenHidden: parsed.pauseWhenHidden !== false,
-      visualizerStyle: parsed.visualizerStyle === "card" ? "card" : "behind",
-      dynamicAccent: parsed.dynamicAccent !== false,
-      lyricsEnabled: parsed.lyricsEnabled !== false,
-      autoHideLyrics: parsed.autoHideLyrics !== false,
-      lyricsStyle: parsed.lyricsStyle === "card" ? "card" : "carousel",
-      externalMetadata: parsed.externalMetadata === true,
-      overwriteMetadata,
-      fillMissingMetadata:
-        parsed.fillMissingMetadata !== undefined ? parsed.fillMissingMetadata === true : !overwriteMetadata,
-      writeMetadataToFile: parsed.writeMetadataToFile === true,
-    };
-  } catch {
-    return { ...DEFAULT_SETTINGS };
+const settings: Settings = { ...DEFAULT_SETTINGS };
+
+function parseIni(raw: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith(";") || trimmed.startsWith("#") || trimmed.startsWith("[")) continue;
+    const eq = trimmed.indexOf("=");
+    if (eq === -1) continue;
+    out[trimmed.slice(0, eq).trim()] = trimmed.slice(eq + 1).trim();
   }
+  return out;
 }
 
-const settings: Settings = loadSettings();
+function serializePreferences(): string {
+  return [
+    "[playback]",
+    `gaplessPlayback=${settings.gaplessPlayback}`,
+    `defaultVolume=${settings.defaultVolume}`,
+    `rememberVolume=${settings.rememberVolume}`,
+    `volume=${volume}`,
+    "",
+    "[appearance]",
+    `dynamicAccent=${settings.dynamicAccent}`,
+    `visualizerStyle=${settings.visualizerStyle}`,
+    `pauseWhenHidden=${settings.pauseWhenHidden}`,
+    "",
+    "[lyrics]",
+    `lyricsEnabled=${settings.lyricsEnabled}`,
+    `lyricsStyle=${settings.lyricsStyle}`,
+    `autoHideLyrics=${settings.autoHideLyrics}`,
+    "",
+    "[metadata]",
+    `externalMetadata=${settings.externalMetadata}`,
+    `fillMissingMetadata=${settings.fillMissingMetadata}`,
+    `overwriteMetadata=${settings.overwriteMetadata}`,
+    `writeMetadataToFile=${settings.writeMetadataToFile}`,
+    "",
+  ].join("\n");
+}
 
 function saveSettings(): void {
+  void invoke("write_preferences", { content: serializePreferences() }).catch(() => {});
+}
+
+async function loadPreferences(): Promise<void> {
   try {
-    localStorage.setItem(SETTINGS_KEY, JSON.stringify(settings));
+    const raw = await invoke<string | null>("read_preferences");
+    if (!raw) return;
+    const data = parseIni(raw);
+    const overwriteMetadata = data.overwriteMetadata === "true";
+    const parsedDefault = Number(data.defaultVolume);
+    settings.gaplessPlayback = data.gaplessPlayback !== "false";
+    settings.rememberVolume = data.rememberVolume === "true";
+    settings.defaultVolume =
+      data.defaultVolume !== undefined && Number.isFinite(parsedDefault)
+        ? Math.min(100, Math.max(0, Math.round(parsedDefault)))
+        : 80;
+    settings.pauseWhenHidden = data.pauseWhenHidden !== "false";
+    settings.visualizerStyle = data.visualizerStyle === "card" ? "card" : "behind";
+    settings.dynamicAccent = data.dynamicAccent !== "false";
+    settings.lyricsEnabled = data.lyricsEnabled !== "false";
+    settings.autoHideLyrics = data.autoHideLyrics !== "false";
+    settings.lyricsStyle = data.lyricsStyle === "card" ? "card" : "carousel";
+    settings.externalMetadata = data.externalMetadata === "true";
+    settings.overwriteMetadata = overwriteMetadata;
+    settings.fillMissingMetadata =
+      data.fillMissingMetadata !== undefined ? data.fillMissingMetadata === "true" : !overwriteMetadata;
+    settings.writeMetadataToFile = data.writeMetadataToFile === "true";
+    const savedVol = Number(data.volume);
+    if (settings.rememberVolume && data.volume !== undefined && Number.isFinite(savedVol) && savedVol >= 0 && savedVol <= 1) {
+      volume = savedVol;
+    } else {
+      volume = settings.defaultVolume / 100;
+    }
+    isMuted = volume === 0;
+    showVisualizer = settings.visualizerStyle === "behind";
+    visualizerActive = showVisualizer;
+    applyVolume(false);
+    updateSettingsUI();
+    syncVisualizerUI();
   } catch {}
 }
 
@@ -448,19 +492,7 @@ let currentIndex = -1;
 let isPlaying = false;
 let isShuffle = false;
 let repeatMode: RepeatMode = "off";
-function loadInitialVolume(): number {
-  if (settings.rememberVolume) {
-    try {
-      const saved = Number(localStorage.getItem(VOLUME_KEY));
-      if (localStorage.getItem(VOLUME_KEY) !== null && Number.isFinite(saved) && saved >= 0 && saved <= 1) {
-        return saved;
-      }
-    } catch {}
-  }
-  return settings.defaultVolume / 100;
-}
-
-let volume = loadInitialVolume();
+let volume = settings.defaultVolume / 100;
 let isMuted = volume === 0;
 let isQueueOpen = false;
 let isFilesMenuOpen = false;
@@ -537,15 +569,13 @@ function updateSliderFill(el: HTMLInputElement, pct: number): void {
   el.style.setProperty("--progress", `${clamped}%`);
 }
 
-function applyVolume(): void {
+function applyVolume(persist = true): void {
   const effective = isMuted ? 0 : volume;
   activeAudio.volume = effective;
   standbyAudio.volume = effective;
   volumeHudFill.style.setProperty("--vol", `${Math.round(effective * 100)}%`);
-  if (settings.rememberVolume) {
-    try {
-      localStorage.setItem(VOLUME_KEY, String(volume));
-    } catch {}
+  if (persist && settings.rememberVolume) {
+    saveSettings();
   }
 }
 
@@ -2748,10 +2778,11 @@ getCurrentWebview()
   })
   .catch(() => {});
 
-applyVolume();
+applyVolume(false);
 updateSettingsUI();
 syncVisualizerUI();
 ensureAnimLoop();
 renderQueue();
 updateRepeatUI();
 refreshMarquees();
+void loadPreferences();

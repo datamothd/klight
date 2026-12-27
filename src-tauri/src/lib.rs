@@ -5,6 +5,7 @@ use lofty::tag::{Accessor, Tag, TagExt};
 use serde::Serialize;
 use std::fs;
 use std::path::{Path, PathBuf};
+use tauri::Manager;
 
 const AUDIO_EXTENSIONS: [&str; 8] = ["mp3", "wav", "flac", "ogg", "m4a", "aac", "opus", "webm"];
 
@@ -219,6 +220,22 @@ fn write_track_metadata(
         .map_err(|e| e.to_string())
 }
 
+fn prefs_path(app: &tauri::AppHandle) -> Result<PathBuf, String> {
+    let dir = app.path().app_data_dir().map_err(|e| e.to_string())?;
+    fs::create_dir_all(&dir).map_err(|e| e.to_string())?;
+    Ok(dir.join("preferences.ini"))
+}
+
+#[tauri::command]
+fn read_preferences(app: tauri::AppHandle) -> Option<String> {
+    fs::read_to_string(prefs_path(&app).ok()?).ok()
+}
+
+#[tauri::command]
+fn write_preferences(app: tauri::AppHandle, content: String) -> Result<(), String> {
+    fs::write(prefs_path(&app)?, content).map_err(|e| e.to_string())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     tauri::Builder::default()
@@ -227,7 +244,9 @@ pub fn run() {
             scan_folder,
             inspect_files,
             get_track_art,
-            write_track_metadata
+            write_track_metadata,
+            read_preferences,
+            write_preferences
         ])
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
