@@ -35,6 +35,8 @@ type LyricsStyle = "carousel" | "card";
 
 interface Settings {
   gaplessPlayback: boolean;
+  rememberVolume: boolean;
+  defaultVolume: number;
   pauseWhenHidden: boolean;
   visualizerStyle: VisualizerStyle;
   dynamicAccent: boolean;
@@ -53,6 +55,7 @@ type PageId = "home" | "settings";
 
 const AUDIO_EXTENSIONS = ["mp3", "wav", "flac", "ogg", "m4a", "aac", "opus", "webm"];
 const SETTINGS_KEY = "klight_settings";
+const VOLUME_KEY = "klight_volume";
 
 const svgIcon = (body: string, size = 13, stroke = 1.8, fill = "none", roundJoin = true): string =>
   `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="${fill}"${stroke ? ` stroke="currentColor" stroke-width="${stroke}" stroke-linecap="round"${roundJoin ? ` stroke-linejoin="round"` : ""}` : ""}>${body}</svg>`;
@@ -86,6 +89,8 @@ const ICONS = {
 
 const DEFAULT_SETTINGS: Settings = {
   gaplessPlayback: true,
+  rememberVolume: false,
+  defaultVolume: 80,
   pauseWhenHidden: true,
   visualizerStyle: "behind",
   dynamicAccent: true,
@@ -106,6 +111,11 @@ function loadSettings(): Settings {
     const overwriteMetadata = parsed.overwriteMetadata === true;
     return {
       gaplessPlayback: parsed.gaplessPlayback !== false,
+      rememberVolume: parsed.rememberVolume === true,
+      defaultVolume:
+        typeof parsed.defaultVolume === "number" && Number.isFinite(parsed.defaultVolume)
+          ? Math.min(100, Math.max(0, Math.round(parsed.defaultVolume)))
+          : 80,
       pauseWhenHidden: parsed.pauseWhenHidden !== false,
       visualizerStyle: parsed.visualizerStyle === "card" ? "card" : "behind",
       dynamicAccent: parsed.dynamicAccent !== false,
@@ -252,6 +262,17 @@ app.innerHTML = `
           <div class="settings-heading">playback</div>
 
           ${toggleSetting("toggleGaplessBtn", "gapless playback", "preload the next track for seamless transitions")}
+          ${settingRow("default volume", "starting volume on launch when not remembered", `<div class="number-input" id="defaultVolumeControl">
+            <div class="number-input-field" id="defaultVolumeField">
+              <input class="number-input-el" id="defaultVolumeInput" type="text" inputmode="numeric" maxlength="3" aria-label="default volume" />
+              <span class="number-input-unit">%</span>
+            </div>
+            <div class="number-input-arrows">
+              <button class="number-input-arrow" id="defaultVolumeUp" type="button" tabindex="-1" aria-label="increase default volume">${ICONS.chevron}</button>
+              <button class="number-input-arrow" id="defaultVolumeDown" type="button" tabindex="-1" aria-label="decrease default volume">${ICONS.chevron}</button>
+            </div>
+          </div>`, "defaultVolumeRow")}
+          ${toggleSetting("toggleRememberVolumeBtn", "remember volume", "restore the last selected volume on launch")}
 
           <div class="settings-heading">appearance</div>
 
@@ -334,6 +355,12 @@ const navSettingsBtn = byId<HTMLButtonElement>("navSettingsBtn");
 const homePage = byId<HTMLElement>("homePage");
 const settingsPage = byId<HTMLElement>("settingsPage");
 const toggleGaplessBtn = byId<HTMLButtonElement>("toggleGaplessBtn");
+const toggleRememberVolumeBtn = byId<HTMLButtonElement>("toggleRememberVolumeBtn");
+const defaultVolumeRow = byId<HTMLDivElement>("defaultVolumeRow");
+const defaultVolumeField = byId<HTMLDivElement>("defaultVolumeField");
+const defaultVolumeInput = byId<HTMLInputElement>("defaultVolumeInput");
+const defaultVolumeUp = byId<HTMLButtonElement>("defaultVolumeUp");
+const defaultVolumeDown = byId<HTMLButtonElement>("defaultVolumeDown");
 const togglePauseHiddenBtn = byId<HTMLButtonElement>("togglePauseHiddenBtn");
 const toggleDynamicAccentBtn = byId<HTMLButtonElement>("toggleDynamicAccentBtn");
 const visStyleDropdown = byId<HTMLDivElement>("visStyleDropdown");
@@ -421,8 +448,20 @@ let currentIndex = -1;
 let isPlaying = false;
 let isShuffle = false;
 let repeatMode: RepeatMode = "off";
-let volume = 0.8;
-let isMuted = false;
+function loadInitialVolume(): number {
+  if (settings.rememberVolume) {
+    try {
+      const saved = Number(localStorage.getItem(VOLUME_KEY));
+      if (localStorage.getItem(VOLUME_KEY) !== null && Number.isFinite(saved) && saved >= 0 && saved <= 1) {
+        return saved;
+      }
+    } catch {}
+  }
+  return settings.defaultVolume / 100;
+}
+
+let volume = loadInitialVolume();
+let isMuted = volume === 0;
 let isQueueOpen = false;
 let isFilesMenuOpen = false;
 let isVisStyleMenuOpen = false;
@@ -503,6 +542,11 @@ function applyVolume(): void {
   activeAudio.volume = effective;
   standbyAudio.volume = effective;
   volumeHudFill.style.setProperty("--vol", `${Math.round(effective * 100)}%`);
+  if (settings.rememberVolume) {
+    try {
+      localStorage.setItem(VOLUME_KEY, String(volume));
+    } catch {}
+  }
 }
 
 function showVolumeHud(): void {
@@ -530,8 +574,16 @@ function updateDropdownSelection(options: HTMLButtonElement[], label: HTMLElemen
   });
 }
 
+function syncDefaultVolumeInput(): void {
+  defaultVolumeInput.value = String(settings.defaultVolume);
+  defaultVolumeInput.style.width = `${Math.max(1, defaultVolumeInput.value.length)}ch`;
+}
+
 function updateSettingsUI(): void {
   setToggleUI(toggleGaplessBtn, settings.gaplessPlayback);
+  setToggleUI(toggleRememberVolumeBtn, settings.rememberVolume);
+  defaultVolumeRow.hidden = settings.rememberVolume;
+  if (document.activeElement !== defaultVolumeInput) syncDefaultVolumeInput();
   setToggleUI(togglePauseHiddenBtn, settings.pauseWhenHidden);
   setToggleUI(toggleDynamicAccentBtn, settings.dynamicAccent);
   setToggleUI(toggleLyricsEnabledBtn, settings.lyricsEnabled);
@@ -2172,7 +2224,7 @@ winCloseBtn.addEventListener("click", () => void appWindow.close());
 navHomeBtn.addEventListener("click", () => setPage("home"));
 navSettingsBtn.addEventListener("click", () => setPage("settings"));
 
-function bindSettingToggle(btn: HTMLButtonElement, key: Exclude<keyof Settings, "visualizerStyle" | "lyricsStyle">, onChange?: () => void): void {
+function bindSettingToggle(btn: HTMLButtonElement, key: Exclude<keyof Settings, "visualizerStyle" | "lyricsStyle" | "defaultVolume">, onChange?: () => void): void {
   btn.addEventListener("click", () => {
     settings[key] = !settings[key];
     saveSettings();
@@ -2182,6 +2234,49 @@ function bindSettingToggle(btn: HTMLButtonElement, key: Exclude<keyof Settings, 
 }
 
 bindSettingToggle(toggleGaplessBtn, "gaplessPlayback", preloadNextTrack);
+bindSettingToggle(toggleRememberVolumeBtn, "rememberVolume", () => {
+  if (settings.rememberVolume) applyVolume();
+});
+
+function commitDefaultVolume(raw: number): void {
+  settings.defaultVolume = Math.min(100, Math.max(0, Math.round(raw)));
+  saveSettings();
+  syncDefaultVolumeInput();
+}
+
+defaultVolumeField.addEventListener("click", () => defaultVolumeInput.focus());
+defaultVolumeInput.addEventListener("input", () => {
+  defaultVolumeInput.value = defaultVolumeInput.value.replace(/\D/g, "");
+  defaultVolumeInput.style.width = `${Math.max(1, defaultVolumeInput.value.length)}ch`;
+});
+defaultVolumeInput.addEventListener("blur", () => {
+  if (defaultVolumeInput.value === "") {
+    syncDefaultVolumeInput();
+  } else {
+    commitDefaultVolume(Number(defaultVolumeInput.value));
+  }
+});
+defaultVolumeInput.addEventListener("keydown", (ev) => {
+  if (ev.key === "Enter") {
+    defaultVolumeInput.blur();
+  } else if (ev.key === "ArrowUp") {
+    ev.preventDefault();
+    commitDefaultVolume(settings.defaultVolume + 1);
+  } else if (ev.key === "ArrowDown") {
+    ev.preventDefault();
+    commitDefaultVolume(settings.defaultVolume - 1);
+  }
+});
+defaultVolumeUp.addEventListener("click", () => commitDefaultVolume(settings.defaultVolume + 1));
+defaultVolumeDown.addEventListener("click", () => commitDefaultVolume(settings.defaultVolume - 1));
+defaultVolumeUp.parentElement!.addEventListener(
+  "wheel",
+  (ev) => {
+    ev.preventDefault();
+    commitDefaultVolume(settings.defaultVolume + (ev.deltaY < 0 ? 1 : -1));
+  },
+  { passive: false }
+);
 bindSettingToggle(togglePauseHiddenBtn, "pauseWhenHidden", syncAnimationPause);
 bindSettingToggle(toggleDynamicAccentBtn, "dynamicAccent", () => updateAccentColor(currentArtData));
 bindSettingToggle(toggleAutoHideLyricsBtn, "autoHideLyrics", () => {
@@ -2489,8 +2584,8 @@ window.addEventListener("keydown", (ev) => {
     }
   }
   const target = ev.target as HTMLElement | null;
-  if (target && (target.tagName === "INPUT" || target.tagName === "TEXTAREA")) {
-    if (ev.code !== "Space") return;
+  if (target && (target.tagName === "TEXTAREA" || (target.tagName === "INPUT" && ((target as HTMLInputElement).type !== "range" || ev.code !== "Space")))) {
+    return;
   }
   switch (ev.code) {
     case "Space":

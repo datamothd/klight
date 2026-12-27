@@ -302,6 +302,7 @@ input:focus-visible {
 
 .info-tip svg {
   display: block;
+  transform: translateY(1px);
 }
 
 .info-tip:hover,
@@ -380,6 +381,89 @@ input:focus-visible {
 .dropdown {
   position: relative;
   flex-shrink: 0;
+}
+
+.number-input {
+  display: inline-flex;
+  align-items: center;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid var(--border);
+  background: var(--surface-elevated);
+  color: var(--text-secondary);
+  overflow: hidden;
+  flex-shrink: 0;
+  transition: background var(--transition), color var(--transition), border-color var(--transition);
+}
+
+.number-input:hover,
+.number-input:focus-within {
+  background: rgba(255, 255, 255, 0.07);
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.number-input-field {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 8px 0 10px;
+  height: 100%;
+  cursor: text;
+  font-size: 12px;
+}
+
+.number-input-el {
+  width: 2ch;
+  min-width: 1ch;
+  max-width: 3ch;
+  background: none;
+  border: none;
+  color: inherit;
+  font: inherit;
+  text-align: right;
+  outline: none;
+  padding: 0;
+}
+
+.number-input-el:focus-visible {
+  outline: none;
+}
+
+.number-input-unit {
+  color: var(--text-muted);
+  pointer-events: none;
+  user-select: none;
+}
+
+.number-input-arrows {
+  display: flex;
+  flex-direction: column;
+  height: 100%;
+  border-left: 1px solid var(--border);
+}
+
+.number-input-arrow {
+  flex: 1;
+  width: 20px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-muted);
+  transition: background var(--transition), color var(--transition);
+}
+
+.number-input-arrow:hover {
+  background: rgba(255, 255, 255, 0.09);
+  color: var(--text);
+}
+
+.number-input-arrow svg {
+  width: 9px;
+  height: 9px;
+}
+
+#defaultVolumeUp svg {
+  transform: rotate(180deg);
 }
 
 .dropdown-trigger {
